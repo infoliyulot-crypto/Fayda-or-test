@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fayda QR Auto-Scanner</title>
+  <title>Fayda QR Auto-Focus &amp; Auto-Zoom Reader</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -22,32 +22,31 @@
       padding: 1rem;
       margin-bottom: 1rem;
     }
-    .icon-bar {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+    .btn-row {
+      display: flex;
       gap: 0.5rem;
+      flex-wrap: wrap;
       margin-bottom: 0.75rem;
     }
-    .icon-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.2rem;
-      padding: 0.65rem 0.4rem;
-      border-radius: 10px;
+    button {
+      padding: 0.65rem 1rem;
+      border-radius: 8px;
       border: 1px solid #0f172a;
       background: #0f172a;
       color: #ffffff;
-      font-size: 0.75rem;
       font-weight: 600;
+      font-size: 0.9rem;
       cursor: pointer;
     }
-    .icon-btn span.ico { font-size: 1.25rem; line-height: 1; }
-    .icon-btn.alt {
+    button.secondary {
       background: #ffffff;
       color: #0f172a;
       border-color: #94a3b8;
+    }
+    button.sample {
+      background: #f0fdfa;
+      color: #0f766e;
+      border-color: #0f766e;
     }
     .video-box {
       width: 100%;
@@ -58,7 +57,7 @@
     }
     video {
       width: 100%;
-      max-height: 430px;
+      max-height: 440px;
       display: block;
       object-fit: cover;
     }
@@ -73,30 +72,6 @@
       border: 1px solid #94a3b8;
       font-family: monospace;
       font-size: 0.78rem;
-    }
-    .action-row {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-top: 0.5rem;
-    }
-    .decode-btn {
-      padding: 0.6rem 1rem;
-      border-radius: 8px;
-      border: 1px solid #0f172a;
-      background: #0f172a;
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .sample-btn {
-      padding: 0.6rem 1rem;
-      border-radius: 8px;
-      border: 1px solid #0f766e;
-      background: #f0fdfa;
-      color: #0f766e;
-      font-weight: 700;
-      cursor: pointer;
     }
     .result-box { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; text-align: center; }
     #portraitImg {
@@ -140,30 +115,17 @@
   <h1>Fayda QR Auto-Scanner</h1>
 
   <div class="card">
-    <div class="icon-bar">
-      <button id="iconStart" class="icon-btn" type="button" title="Start & Auto-Scan">
-        <span class="ico">📷</span>
-        <span>Scan</span>
-      </button>
-      <button id="iconZoomIn" class="icon-btn alt" type="button" title="Zoom In & Focus">
-        <span class="ico">🔍+</span>
-        <span>Zoom In</span>
-      </button>
-      <button id="iconZoomOut" class="icon-btn alt" type="button" title="Zoom Out & Focus">
-        <span class="ico">🔍-</span>
-        <span>Zoom Out</span>
-      </button>
-      <button id="iconStop" class="icon-btn alt" type="button" title="Stop Camera">
-        <span class="ico">⏹</span>
-        <span>Stop</span>
-      </button>
+    <div class="btn-row">
+      <button id="startBtn" type="button">Start Camera</button>
+      <button id="stopBtn" type="button" class="secondary">Stop</button>
+      <button id="sampleBtn" type="button" class="sample">Test Sample</button>
     </div>
 
     <div class="video-box">
       <video id="video" playsinline muted autoplay></video>
     </div>
 
-    <div id="statusText" class="status">Tap 📷 Scan — camera auto-zooms and focuses by itself.</div>
+    <div id="statusText" class="status">Tap "Start Camera" — it focuses and zooms automatically until it reads the QR code.</div>
     <div id="errorText" class="error"></div>
 
     <label for="galleryInput">Or choose a QR screenshot/photo:</label>
@@ -171,10 +133,8 @@
 
     <label for="payloadInput">QR Payload:</label>
     <textarea id="payloadInput" placeholder="Decoded QR text appears here automatically..."></textarea>
-
-    <div class="action-row">
-      <button id="decodeBtn" class="decode-btn" type="button">Decode Text</button>
-      <button id="sampleBtn" class="sample-btn" type="button">Test Sample</button>
+    <div class="btn-row" style="margin-top: 0.5rem; margin-bottom: 0;">
+      <button id="decodeBtn" type="button">Decode Text</button>
     </div>
   </div>
 
@@ -223,11 +183,10 @@
     let stream = null;
     let activeTrack = null;
     let scanTimer = null;
-    let autoZoomTimer = null;
-    let currentZoom = 1.0;
-    let zoomRange = null;
+    let autoSeekTimer = null;
     let busy = false;
     let detector = null;
+    let digitalCropFactor = 1.0;
 
     if ("BarcodeDetector" in window) {
       try {
@@ -318,20 +277,21 @@
       }
     }
 
-    async function setZoomAndFocus(targetZoom) {
+    async function applyAutoFocusAndZoom(targetZoom) {
       if (!activeTrack || !activeTrack.getCapabilities) return;
       const caps = activeTrack.getCapabilities();
       const adv = [];
 
       if (Array.isArray(caps.focusMode)) {
-        if (caps.focusMode.includes("continuous")) adv.push({ focusMode: "continuous" });
-        else if (caps.focusMode.includes("single-shot")) adv.push({ focusMode: "single-shot" });
+        if (caps.focusMode.includes("continuous")) {
+          adv.push({ focusMode: "continuous" });
+        } else if (caps.focusMode.includes("single-shot")) {
+          adv.push({ focusMode: "single-shot" });
+        }
       }
 
       if (caps.zoom && typeof targetZoom === "number") {
-        zoomRange = caps.zoom;
         const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
-        currentZoom = clamped;
         adv.push({ zoom: clamped });
       }
 
@@ -339,7 +299,7 @@
         try {
           await activeTrack.applyConstraints({ advanced: adv });
         } catch {
-          // Ignore if lens does not support requested constraint
+          // Ignore unsupported hardware constraints
         }
       }
     }
@@ -349,56 +309,67 @@
         clearTimeout(scanTimer);
         scanTimer = null;
       }
-      if (autoZoomTimer) {
-        clearInterval(autoZoomTimer);
-        autoZoomTimer = null;
+      if (autoSeekTimer) {
+        clearInterval(autoSeekTimer);
+        autoSeekTimer = null;
       }
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
         stream = null;
       }
       activeTrack = null;
+      digitalCropFactor = 1.0;
       busy = false;
     }
 
     async function onQrDetected(text) {
       stopScanner();
       payloadInput.value = text;
-      statusText.textContent = "QR read! Decoding all information...";
+      statusText.textContent = "QR code found and read automatically.";
       renderDecoded(text);
-      statusText.textContent = "Decoded.";
     }
 
-    async function decodeImageSource(source, width, height) {
-      if (detector) {
+    async function decodeFromVideo(cropScale) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+
+      // Full-frame check first when cropScale <= 1, or centered crop when auto-zooming
+      if (cropScale <= 1.01 && detector) {
         try {
-          const res = await detector.detect(source);
-          if (res && res.length > 0 && res[0].rawValue) {
-            return res[0].rawValue;
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            return codes[0].rawValue;
           }
         } catch {
-          // Fallback to ZXing WASM
+          // Continue to ZXing WASM
         }
       }
 
-      const maxSide = 1400;
-      const scale = Math.min(1, maxSide / Math.max(width, height));
-      const w = Math.max(1, Math.floor(width * scale));
-      const h = Math.max(1, Math.floor(height * scale));
-      workCanvas.width = w;
-      workCanvas.height = h;
-      ctx.drawImage(source, 0, 0, w, h);
-      const imageData = ctx.getImageData(0, 0, w, h);
+      const cropW = Math.max(120, Math.floor(vw / cropScale));
+      const cropH = Math.max(120, Math.floor(vh / cropScale));
+      const sx = Math.floor((vw - cropW) / 2);
+      const sy = Math.floor((vh - cropH) / 2);
 
-      const results = await readBarcodes(imageData, {
+      const maxSide = 1400;
+      const outScale = Math.min(1, maxSide / Math.max(cropW, cropH));
+      const dw = Math.max(1, Math.floor(cropW * outScale));
+      const dh = Math.max(1, Math.floor(cropH * outScale));
+
+      workCanvas.width = dw;
+      workCanvas.height = dh;
+      ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, dw, dh);
+      const imageData = ctx.getImageData(0, 0, dw, dh);
+
+      const res = await readBarcodes(imageData, {
         formats: ["QRCode"],
         tryHarder: true,
         tryRotate: true,
         tryInvert: true,
       });
 
-      if (results && results.length > 0 && results[0].text) {
-        return results[0].text;
+      if (res && res.length > 0 && res[0].text) {
+        return res[0].text;
       }
       return null;
     }
@@ -411,13 +382,13 @@
       if (!busy) {
         busy = true;
         try {
-          const found = await decodeImageSource(video, video.videoWidth, video.videoHeight);
+          const found = await decodeFromVideo(digitalCropFactor);
           if (found) {
             await onQrDetected(found);
             return;
           }
         } catch {
-          // Continue scanning
+          // Keep searching
         } finally {
           busy = false;
         }
@@ -425,18 +396,19 @@
       scanTimer = setTimeout(scanLoop, 180);
     }
 
-    function startAutoZoomSearch() {
-      if (autoZoomTimer) clearInterval(autoZoomTimer);
-      const steps = [1.0, 1.6, 2.2, 1.3];
-      let idx = 0;
+    function startAutomaticFocusAndZoomCycle() {
+      if (autoSeekTimer) clearInterval(autoSeekTimer);
+      const levels = [1.0, 1.5, 2.0, 2.5, 1.3];
+      let step = 0;
 
-      autoZoomTimer = setInterval(async () => {
+      autoSeekTimer = setInterval(async () => {
         if (!activeTrack) return;
-        const nextZ = steps[idx % steps.length];
-        idx += 1;
-        await setZoomAndFocus(nextZ);
-        statusText.textContent = `Auto-searching & focusing (${currentZoom.toFixed(1)}x)...`;
-      }, 2200);
+        const level = levels[step % levels.length];
+        step += 1;
+        digitalCropFactor = level;
+        await applyAutoFocusAndZoom(level);
+        statusText.textContent = `Auto-focusing & searching (${level.toFixed(1)}x)...`;
+      }, 1800);
     }
 
     async function startCamera() {
@@ -456,9 +428,9 @@
         video.srcObject = stream;
         activeTrack = stream.getVideoTracks()[0] || null;
         await video.play();
-        await setZoomAndFocus(1.2);
-        startAutoZoomSearch();
-        statusText.textContent = "Auto-zooming & looking for QR code...";
+        await applyAutoFocusAndZoom(1.0);
+        startAutomaticFocusAndZoomCycle();
+        statusText.textContent = "Auto-focusing & zooming automatically to find QR code...";
         scanLoop();
       } catch (err) {
         errorText.textContent = "Camera error: " + (err.message || err);
@@ -466,21 +438,8 @@
       }
     }
 
-    // 4 Control Icons: Start/Scan, Zoom In, Zoom Out, Stop
-    document.getElementById("iconStart").addEventListener("click", startCamera);
-    document.getElementById("iconZoomIn").addEventListener("click", async () => {
-      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
-      await setZoomAndFocus(currentZoom + step);
-      await setZoomAndFocus(currentZoom);
-      statusText.textContent = `Zoomed in (${currentZoom.toFixed(1)}x) & focused.`;
-    });
-    document.getElementById("iconZoomOut").addEventListener("click", async () => {
-      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
-      await setZoomAndFocus(currentZoom - step);
-      await setZoomAndFocus(currentZoom);
-      statusText.textContent = `Zoomed out (${currentZoom.toFixed(1)}x) & focused.`;
-    });
-    document.getElementById("iconStop").addEventListener("click", () => {
+    document.getElementById("startBtn").addEventListener("click", startCamera);
+    document.getElementById("stopBtn").addEventListener("click", () => {
       stopScanner();
       statusText.textContent = "Stopped.";
     });
@@ -500,16 +459,39 @@
       const file = e.target.files?.[0];
       if (!file) return;
       errorText.textContent = "";
-      statusText.textContent = "Reading QR from photo...";
+      statusText.textContent = "Reading QR from image...";
 
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = async () => {
         try {
-          const found = await decodeImageSource(img, img.width, img.height);
+          if (detector) {
+            const codes = await detector.detect(img);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              URL.revokeObjectURL(url);
+              await onQrDetected(codes[0].rawValue);
+              return;
+            }
+          }
+
+          const maxSide = 1600;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.floor(img.width * scale));
+          const h = Math.max(1, Math.floor(img.height * scale));
+          workCanvas.width = w;
+          workCanvas.height = h;
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h);
+          const res = await readBarcodes(data, {
+            formats: ["QRCode"],
+            tryHarder: true,
+            tryRotate: true,
+            tryInvert: true,
+          });
+
           URL.revokeObjectURL(url);
-          if (found) {
-            await onQrDetected(found);
+          if (res && res.length > 0 && res[0].text) {
+            await onQrDetected(res[0].text);
           } else {
             errorText.textContent = "No QR code detected in the image.";
           }
