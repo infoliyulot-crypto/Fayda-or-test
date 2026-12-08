@@ -3,263 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fayda QR Instant Scanner &amp; Decoder</title>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 640px;
-      margin: 0 auto;
-      padding: 1rem;
-      background: #f1f5f9;
-      color: #0f172a;
-    }
-    h1 {
-      font-size: 1.35rem;
-      margin: 0 0 0.75rem;
-    }
-    .card {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 1rem;
-      margin-bottom: 1rem;
-    }
-    .btn-row {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.75rem;
-    }
-    button, select {
-      padding: 0.65rem 0.9rem;
-      border-radius: 8px;
-      border: 1px solid #0f172a;
-      background: #0f172a;
-      color: #ffffff;
-      font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-    button.secondary, select {
-      background: #ffffff;
-      color: #0f172a;
-      border-color: #94a3b8;
-    }
-    .video-wrap {
-      position: relative;
-      width: 100%;
-      border-radius: 10px;
-      overflow: hidden;
-      background: #000000;
-      margin-bottom: 0.5rem;
-    }
-    video {
-      width: 100%;
-      max-height: 420px;
-      display: block;
-      object-fit: cover;
-    }
-    .reticle {
-      pointer-events: none;
-      position: absolute;
-      inset: 10%;
-      border: 2px solid rgba(34, 197, 94, 0.85);
-      border-radius: 12px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
-    }
-    .zoom-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin: 0.5rem 0 0.75rem;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .zoom-row input[type="range"] {
-      flex: 1;
-    }
-    label {
-      display: block;
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin: 0.6rem 0 0.35rem;
-      color: #334155;
-    }
-    textarea {
-      width: 100%;
-      min-height: 85px;
-      padding: 0.65rem;
-      border-radius: 8px;
-      border: 1px solid #94a3b8;
-      font-family: monospace;
-      font-size: 0.8rem;
-    }
-    .result-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-      align-items: center;
-      text-align: center;
-    }
-    #portraitImg {
-      max-width: 100%;
-      width: auto;
-      height: auto;
-      max-height: 420px;
-      object-fit: contain;
-      border-radius: 10px;
-      border: 1px solid #94a3b8;
-      background: #f8fafc;
-    }
-    .img-meta {
-      font-size: 0.8rem;
-      color: #475569;
-    }
-    .info-list {
-      width: 100%;
-      text-align: left;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 0.75rem 1rem;
-    }
-    .info-item {
-      padding: 0.35rem 0;
-      border-bottom: 1px solid #e2e8f0;
-      word-break: break-word;
-    }
-    .info-item:last-child {
-      border-bottom: none;
-    }
-    .key {
-      font-weight: 700;
-      color: #475569;
-    }
-    .error {
-      color: #b91c1c;
-      font-weight: 600;
-      font-size: 0.9rem;
-      margin-top: 0.5rem;
-    }
-    .status {
-      font-size: 0.85rem;
-      color: #0f766e;
-      font-weight: 600;
-      margin-top: 0.25rem;
-    }
-  </style>
-</head>
-<body>
-  <h1>Fayda QR Instant Scanner &amp; Decoder</h1>
+  <title>Fayda Auto-Scan QR Viewer</title>
+  <script type="module">
+    import { readBarcodes } from "https://cdn.jsdelivr.net/npm/zxing-wasm@2/reader/index.js";
 
-  <div class="card">
-    <label for="cameraSelect">Camera Lens:</label>
-    <select id="cameraSelect" style="width: 100%; margin-bottom: 0.65rem;">
-      <option value="">Rear Camera (Default)</option>
-    </select>
-
-    <div class="btn-row">
-      <button id="startBtn" type="button">Start &amp; Scan QR</button>
-      <button id="focusBtn" type="button" class="secondary">Focus Camera</button>
-      <button id="stopBtn" type="button" class="secondary">Stop</button>
-    </div>
-
-    <div class="video-wrap" id="videoWrap">
-      <video id="video" playsinline muted autoplay></video>
-      <div class="reticle"></div>
-    </div>
-
-    <div class="zoom-row">
-      <label for="zoomSlider" style="margin:0;">Zoom:</label>
-      <input id="zoomSlider" type="range" min="1" max="3" step="0.1" value="1.5" />
-      <span id="zoomVal">1.5x</span>
-    </div>
-
-    <div id="statusBox" class="status">Ready. Tap "Start &amp; Scan QR" and point at the QR code.</div>
-    <div id="errorBox" class="error"></div>
-
-    <label for="galleryInput">Or pick a QR image/screenshot from gallery:</label>
-    <input id="galleryInput" type="file" accept="image/*" />
-
-    <label for="payloadInput">Scanned / Pasted QR Payload:</label>
-    <textarea id="payloadInput" placeholder="Scanned QR payload appears here automatically..."></textarea>
-
-    <div class="btn-row" style="margin-top: 0.65rem; margin-bottom: 0;">
-      <button id="decodeBtn" type="button">Decode Payload</button>
-      <button id="clearBtn" type="button" class="secondary">Clear</button>
-    </div>
-  </div>
-
-  <div class="card" id="outputCard" style="display: none;">
-    <div class="result-grid">
-      <img id="portraitImg" alt="Decoded ID Portrait" />
-      <div id="imgDimensions" class="img-meta"></div>
-      <a id="downloadImgLink" download="fayda-portrait.webp" style="font-size: 0.85rem; font-weight: 600;">
-        Download Portrait (.webp)
-      </a>
-      <div class="info-list">
-        <div class="info-item"><span class="key">Full Name:</span> <span id="valName"></span></div>
-        <div class="info-item"><span class="key">Version (V):</span> <span id="valVer"></span></div>
-        <div class="info-item"><span class="key">Gender (G):</span> <span id="valGen"></span></div>
-        <div class="info-item"><span class="key">Alias / FIN (A):</span> <span id="valAlias"></span></div>
-        <div class="info-item"><span class="key">Date of Birth (D):</span> <span id="valDob"></span></div>
-        <div class="info-item"><span class="key">Signature Header:</span> <span id="valSig"></span></div>
-      </div>
-    </div>
-  </div>
-
-  <canvas id="workCanvas" style="display:none;"></canvas>
-
-  <script>
     const video = document.getElementById("video");
     const workCanvas = document.getElementById("workCanvas");
     const ctx = workCanvas.getContext("2d", { willReadFrequently: true });
-    const statusBox = document.getElementById("statusBox");
-    const errorBox = document.getElementById("errorBox");
+    const statusText = document.getElementById("statusText");
+    const errorText = document.getElementById("errorText");
     const outputCard = document.getElementById("outputCard");
     const payloadInput = document.getElementById("payloadInput");
     const portraitImg = document.getElementById("portraitImg");
-    const imgDimensions = document.getElementById("imgDimensions");
-    const downloadImgLink = document.getElementById("downloadImgLink");
-    const cameraSelect = document.getElementById("cameraSelect");
-    const zoomSlider = document.getElementById("zoomSlider");
-    const zoomVal = document.getElementById("zoomVal");
+    const imgMeta = document.getElementById("imgMeta");
+    const downloadLink = document.getElementById("downloadLink");
+    const rawDump = document.getElementById("rawDump");
 
     let stream = null;
-    let scanLoopId = null;
     let activeTrack = null;
-    let barcodeDetector = null;
+    let scanTimer = null;
+    let autoZoomTimer = null;
+    let currentZoom = 1.0;
+    let zoomRange = null;
+    let busy = false;
+    let detector = null;
 
     if ("BarcodeDetector" in window) {
       try {
-        barcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        detector = new window.BarcodeDetector({ formats: ["qr_code"] });
       } catch {
-        barcodeDetector = null;
+        detector = null;
       }
     }
 
-    function decodeB64UrlJson(str) {
-      const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
-      const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-      return JSON.parse(atob(padded));
+    function b64UrlToJson(part) {
+      const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+      const pad = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+      return JSON.parse(atob(pad));
     }
 
-    function parsePayload(raw) {
+    function decodeFullPayload(raw) {
       const text = raw.trim();
-      const dltPos = text.indexOf(":DLT:");
-      if (dltPos === -1) {
-        throw new Error("Missing ':DLT:' separator in QR payload.");
+      if (!text) throw new Error("Empty QR payload.");
+
+      const dltIdx = text.indexOf(":DLT:");
+      if (dltIdx === -1) {
+        throw new Error("QR read succeeded, but ':DLT:' was not found in the payload.");
       }
 
-      const photoB64 = text.slice(0, dltPos).trim().replace(/-/g, "+").replace(/_/g, "/");
+      const photoB64 = text.slice(0, dltIdx).trim().replace(/-/g, "+").replace(/_/g, "/");
       const photoUrl = `data:image/webp;base64,${photoB64}`;
 
-      const afterDlt = text.slice(dltPos + 5);
-      const signPos = afterDlt.indexOf(":SIGN:");
-      const metaPart = signPos === -1 ? afterDlt : afterDlt.slice(0, signPos);
-      const sigPart = signPos === -1 ? "" : afterDlt.slice(signPos + 6).trim();
+      const afterDlt = text.slice(dltIdx + 5);
+      const signIdx = afterDlt.indexOf(":SIGN:");
+      const metaPart = signIdx === -1 ? afterDlt : afterDlt.slice(0, signIdx);
+      const sigPart = signIdx === -1 ? "" : afterDlt.slice(signIdx + 6).trim();
 
       const segments = metaPart.split(":");
       const fullName = segments[0] || "";
@@ -268,14 +66,14 @@
         if (segments[i]) fields[segments[i]] = segments[i + 1];
       }
 
-      let sigInfo = "None";
+      let sigHeaderText = "None";
       if (sigPart) {
         const [hdr] = sigPart.split(".");
         if (hdr) {
           try {
-            sigInfo = JSON.stringify(decodeB64UrlJson(hdr));
+            sigHeaderText = JSON.stringify(b64UrlToJson(hdr));
           } catch {
-            sigInfo = "Present";
+            sigHeaderText = "Present";
           }
         }
       }
@@ -287,271 +85,417 @@
         gender: fields.G || "N/A",
         alias: fields.A || "N/A",
         dob: fields.D || "N/A",
-        sigInfo,
+        sigHeaderText,
+        sigRaw: sigPart || "None",
+        fullText: text,
       };
     }
 
     portraitImg.addEventListener("load", () => {
-      imgDimensions.textContent = `Original decoded size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px (WebP)`;
+      imgMeta.textContent = `Embedded WebP size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px`;
     });
 
-    function showResult(rawText) {
-      errorBox.textContent = "";
+    function renderDecoded(raw) {
+      errorText.textContent = "";
       try {
-        const parsed = parsePayload(rawText);
-        portraitImg.src = parsed.photoUrl;
-        downloadImgLink.href = parsed.photoUrl;
-        document.getElementById("valName").textContent = parsed.fullName;
-        document.getElementById("valVer").textContent = parsed.version;
-        document.getElementById("valGen").textContent = parsed.gender;
-        document.getElementById("valAlias").textContent = parsed.alias;
-        document.getElementById("valDob").textContent = parsed.dob;
-        document.getElementById("valSig").textContent = parsed.sigInfo;
+        const d = decodeFullPayload(raw);
+        portraitImg.src = d.photoUrl;
+        downloadLink.href = d.photoUrl;
+        document.getElementById("fName").textContent = d.fullName;
+        document.getElementById("fVer").textContent = d.version;
+        document.getElementById("fGen").textContent = d.gender;
+        document.getElementById("fAlias").textContent = d.alias;
+        document.getElementById("fDob").textContent = d.dob;
+        document.getElementById("fSigHdr").textContent = d.sigHeaderText;
+        document.getElementById("fSigRaw").textContent = d.sigRaw;
+        rawDump.textContent = d.fullText;
         outputCard.style.display = "block";
         outputCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
       } catch (e) {
         outputCard.style.display = "none";
-        errorBox.textContent = e.message || "Could not decode payload.";
+        errorText.textContent = e.message || "Failed to decode payload.";
       }
     }
 
-    async function applyCameraFocusAndZoom(desiredZoom) {
+    async function setZoomAndFocus(targetZoom) {
       if (!activeTrack || !activeTrack.getCapabilities) return;
       const caps = activeTrack.getCapabilities();
-      const advanced = [];
+      const adv = [];
 
       if (Array.isArray(caps.focusMode)) {
-        if (caps.focusMode.includes("continuous")) {
-          advanced.push({ focusMode: "continuous" });
-        } else if (caps.focusMode.includes("single-shot")) {
-          advanced.push({ focusMode: "single-shot" });
-        }
+        if (caps.focusMode.includes("continuous")) adv.push({ focusMode: "continuous" });
+        else if (caps.focusMode.includes("single-shot")) adv.push({ focusMode: "single-shot" });
       }
 
-      if (caps.zoom && typeof desiredZoom === "number") {
-        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, desiredZoom));
-        advanced.push({ zoom: clamped });
-        zoomSlider.min = caps.zoom.min;
-        zoomSlider.max = caps.zoom.max;
-        zoomSlider.step = caps.zoom.step || 0.1;
-        zoomSlider.value = clamped;
-        zoomVal.textContent = `${Number(clamped).toFixed(1)}x`;
+      if (caps.zoom && typeof targetZoom === "number") {
+        zoomRange = caps.zoom;
+        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
+        currentZoom = clamped;
+        adv.push({ zoom: clamped });
       }
 
-      if (advanced.length > 0) {
+      if (adv.length > 0) {
         try {
-          await activeTrack.applyConstraints({ advanced });
+          await activeTrack.applyConstraints({ advanced: adv });
         } catch {
-          // Ignore unsupported hardware constraints
+          // Ignore if lens does not support requested constraint
         }
       }
     }
 
-    async function listCameras() {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cams = devices.filter((d) => d.kind === "videoinput");
-        if (cams.length > 0) {
-          const prev = cameraSelect.value;
-          cameraSelect.innerHTML = '<option value="">Rear Camera (Default)</option>';
-          cams.forEach((cam, i) => {
-            const opt = document.createElement("option");
-            opt.value = cam.deviceId;
-            opt.textContent = cam.label || `Camera ${i + 1}`;
-            cameraSelect.appendChild(opt);
-          });
-          if (prev) cameraSelect.value = prev;
-        }
-      } catch {
-        // Ignore device listing issues
+    function stopScanner() {
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
       }
-    }
-
-    function stopCamera() {
-      if (scanLoopId) {
-        cancelAnimationFrame(scanLoopId);
-        scanLoopId = null;
+      if (autoZoomTimer) {
+        clearInterval(autoZoomTimer);
+        autoZoomTimer = null;
       }
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
         stream = null;
       }
       activeTrack = null;
+      busy = false;
     }
 
-    async function handleQrFound(text) {
-      stopCamera();
+    async function onQrDetected(text) {
+      stopScanner();
       payloadInput.value = text;
-      statusBox.textContent = "QR code detected and decoded!";
-      showResult(text);
+      statusText.textContent = "QR read! Decoding all information...";
+      renderDecoded(text);
+      statusText.textContent = "Decoded.";
     }
 
-    async function scanFrame() {
-      if (!stream || video.readyState < 2) {
-        scanLoopId = requestAnimationFrame(scanFrame);
-        return;
-      }
-
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      if (!vw || !vh) {
-        scanLoopId = requestAnimationFrame(scanFrame);
-        return;
-      }
-
-      // 1. Try native hardware BarcodeDetector first (very fast on Android/Chrome)
-      if (barcodeDetector) {
+    async function decodeImageSource(source, width, height) {
+      if (detector) {
         try {
-          const codes = await barcodeDetector.detect(video);
-          if (codes && codes.length > 0 && codes[0].rawValue) {
-            await handleQrFound(codes[0].rawValue);
+          const res = await detector.detect(source);
+          if (res && res.length > 0 && res[0].rawValue) {
+            return res[0].rawValue;
+          }
+        } catch {
+          // Fallback to ZXing WASM
+        }
+      }
+
+      const maxSide = 1400;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      const w = Math.max(1, Math.floor(width * scale));
+      const h = Math.max(1, Math.floor(height * scale));
+      workCanvas.width = w;
+      workCanvas.height = h;
+      ctx.drawImage(source, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+
+      const results = await readBarcodes(imageData, {
+        formats: ["QRCode"],
+        tryHarder: true,
+        tryRotate: true,
+        tryInvert: true,
+      });
+
+      if (results && results.length > 0 && results[0].text) {
+        return results[0].text;
+      }
+      return null;
+    }
+
+    async function scanLoop() {
+      if (!stream || !video.videoWidth || !video.videoHeight) {
+        scanTimer = setTimeout(scanLoop, 180);
+        return;
+      }
+      if (!busy) {
+        busy = true;
+        try {
+          const found = await decodeImageSource(video, video.videoWidth, video.videoHeight);
+          if (found) {
+            await onQrDetected(found);
             return;
           }
         } catch {
-          // Fall through to jsQR canvas decode
+          // Continue scanning
+        } finally {
+          busy = false;
         }
       }
+      scanTimer = setTimeout(scanLoop, 180);
+    }
 
-      // 2. Fallback to jsQR across full frame (downscaled slightly for speed)
-      const maxDim = 1080;
-      const scale = Math.min(1, maxDim / Math.max(vw, vh));
-      const cw = Math.floor(vw * scale);
-      const ch = Math.floor(vh * scale);
+    function startAutoZoomSearch() {
+      if (autoZoomTimer) clearInterval(autoZoomTimer);
+      const steps = [1.0, 1.6, 2.2, 1.3];
+      let idx = 0;
 
-      workCanvas.width = cw;
-      workCanvas.height = ch;
-      ctx.drawImage(video, 0, 0, cw, ch);
-      const imgData = ctx.getImageData(0, 0, cw, ch);
-
-      if (window.jsQR) {
-        const code = window.jsQR(imgData.data, cw, ch, {
-          inversionAttempts: "attemptBoth",
-        });
-        if (code && code.data) {
-          await handleQrFound(code.data);
-          return;
-        }
-      }
-
-      scanLoopId = requestAnimationFrame(scanFrame);
+      autoZoomTimer = setInterval(async () => {
+        if (!activeTrack) return;
+        const nextZ = steps[idx % steps.length];
+        idx += 1;
+        await setZoomAndFocus(nextZ);
+        statusText.textContent = `Auto-searching & focusing (${currentZoom.toFixed(1)}x)...`;
+      }, 2200);
     }
 
     async function startCamera() {
-      stopCamera();
-      errorBox.textContent = "";
-      statusBox.textContent = "Opening camera and focusing...";
-
-      const selectedId = cameraSelect.value;
-      const constraints = {
-        audio: false,
-        video: selectedId
-          ? {
-              deviceId: { exact: selectedId },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
-            }
-          : {
-              facingMode: { ideal: "environment" },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
-            },
-      };
+      stopScanner();
+      errorText.textContent = "";
+      statusText.textContent = "Starting camera & auto-focus...";
 
       try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+        });
         video.srcObject = stream;
         activeTrack = stream.getVideoTracks()[0] || null;
-
         await video.play();
-        await listCameras();
-        await applyCameraFocusAndZoom(parseFloat(zoomSlider.value) || 1.5);
-
-        statusBox.textContent = "Scanning... hold QR steady inside the green frame.";
-        scanLoopId = requestAnimationFrame(scanFrame);
+        await setZoomAndFocus(1.2);
+        startAutoZoomSearch();
+        statusText.textContent = "Auto-zooming & looking for QR code...";
+        scanLoop();
       } catch (err) {
-        errorBox.textContent = "Could not access camera: " + (err.message || err);
-        statusBox.textContent = "Try gallery image upload or paste payload below.";
+        errorText.textContent = "Camera error: " + (err.message || err);
+        statusText.textContent = "Use gallery photo or paste payload below.";
       }
     }
 
-    document.getElementById("startBtn").addEventListener("click", startCamera);
-    document.getElementById("stopBtn").addEventListener("click", () => {
-      stopCamera();
-      statusBox.textContent = "Camera stopped.";
+    // 4 Control Icons: Start/Scan, Zoom In, Zoom Out, Stop
+    document.getElementById("iconStart").addEventListener("click", startCamera);
+    document.getElementById("iconZoomIn").addEventListener("click", async () => {
+      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
+      await setZoomAndFocus(currentZoom + step);
+      await setZoomAndFocus(currentZoom);
+      statusText.textContent = `Zoomed in (${currentZoom.toFixed(1)}x) & focused.`;
     });
-
-    document.getElementById("focusBtn").addEventListener("click", async () => {
-      await applyCameraFocusAndZoom(parseFloat(zoomSlider.value) || 1.5);
-      statusBox.textContent = "Refocused camera.";
+    document.getElementById("iconZoomOut").addEventListener("click", async () => {
+      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
+      await setZoomAndFocus(currentZoom - step);
+      await setZoomAndFocus(currentZoom);
+      statusText.textContent = `Zoomed out (${currentZoom.toFixed(1)}x) & focused.`;
     });
-
-    document.getElementById("videoWrap").addEventListener("click", async () => {
-      await applyCameraFocusAndZoom(parseFloat(zoomSlider.value) || 1.5);
-      statusBox.textContent = "Tap-focus triggered.";
-    });
-
-    zoomSlider.addEventListener("input", async () => {
-      const z = parseFloat(zoomSlider.value);
-      zoomVal.textContent = `${z.toFixed(1)}x`;
-      await applyCameraFocusAndZoom(z);
+    document.getElementById("iconStop").addEventListener("click", () => {
+      stopScanner();
+      statusText.textContent = "Stopped.";
     });
 
     document.getElementById("decodeBtn").addEventListener("click", () => {
-      showResult(payloadInput.value);
+      renderDecoded(payloadInput.value);
     });
 
-    document.getElementById("clearBtn").addEventListener("click", () => {
-      payloadInput.value = "";
-      errorBox.textContent = "";
-      outputCard.style.display = "none";
-    });
-
-    document.getElementById("galleryInput").addEventListener("change", async (e) => {
+    document.getElementById("galleryInput").addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      errorBox.textContent = "";
-      statusBox.textContent = "Reading QR from selected image...";
+      errorText.textContent = "";
+      statusText.textContent = "Reading QR from photo...";
 
-      const img = new Image();
       const url = URL.createObjectURL(file);
+      const img = new Image();
       img.onload = async () => {
         try {
-          if (barcodeDetector) {
-            const codes = await barcodeDetector.detect(img);
-            if (codes && codes.length > 0 && codes[0].rawValue) {
-              URL.revokeObjectURL(url);
-              await handleQrFound(codes[0].rawValue);
-              return;
-            }
-          }
-
-          const maxDim = 1600;
-          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-          const w = Math.floor(img.width * scale);
-          const h = Math.floor(img.height * scale);
-          workCanvas.width = w;
-          workCanvas.height = h;
-          ctx.drawImage(img, 0, 0, w, h);
-          const data = ctx.getImageData(0, 0, w, h);
-          const found = window.jsQR ? window.jsQR(data.data, w, h, { inversionAttempts: "attemptBoth" }) : null;
-
+          const found = await decodeImageSource(img, img.width, img.height);
           URL.revokeObjectURL(url);
-          if (found && found.data) {
-            await handleQrFound(found.data);
+          if (found) {
+            await onQrDetected(found);
           } else {
-            errorBox.textContent = "No QR code found in the image. Try cropping closer to the QR code.";
+            errorText.textContent = "No QR code detected in the image.";
           }
         } catch (err) {
           URL.revokeObjectURL(url);
-          errorBox.textContent = "Image scan error: " + (err.message || err);
+          errorText.textContent = "Image scan failed: " + (err.message || err);
         }
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        errorBox.textContent = "Failed to load selected image file.";
+        errorText.textContent = "Could not load selected image.";
       };
       img.src = url;
     });
   </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 1rem;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    h1 { font-size: 1.3rem; margin: 0 0 0.75rem; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .icon-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .icon-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2rem;
+      padding: 0.65rem 0.4rem;
+      border-radius: 10px;
+      border: 1px solid #0f172a;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn span.ico { font-size: 1.25rem; line-height: 1; }
+    .icon-btn.alt {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #94a3b8;
+    }
+    .video-box {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000000;
+      margin-bottom: 0.5rem;
+    }
+    video {
+      width: 100%;
+      max-height: 430px;
+      display: block;
+      object-fit: cover;
+    }
+    .status { font-size: 0.85rem; font-weight: 600; color: #0f766e; }
+    .error { font-size: 0.85rem; font-weight: 600; color: #b91c1c; margin-top: 0.4rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin: 0.7rem 0 0.3rem; color: #334155; }
+    textarea {
+      width: 100%;
+      min-height: 75px;
+      padding: 0.6rem;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      font-family: monospace;
+      font-size: 0.78rem;
+    }
+    .decode-btn {
+      margin-top: 0.5rem;
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      border: 1px solid #0f172a;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .result-box { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; text-align: center; }
+    #portraitImg {
+      max-width: 100%;
+      width: auto;
+      height: auto;
+      max-height: 420px;
+      object-fit: contain;
+      border-radius: 10px;
+      border: 1px solid #94a3b8;
+      background: #f8fafc;
+    }
+    .meta { font-size: 0.8rem; color: #475569; }
+    .fields {
+      width: 100%;
+      text-align: left;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+    }
+    .row { padding: 0.4rem 0; border-bottom: 1px solid #e2e8f0; word-break: break-word; }
+    .row:last-child { border-bottom: none; }
+    .k { font-weight: 700; color: #475569; }
+    pre.raw {
+      width: 100%;
+      max-height: 150px;
+      overflow: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 0.65rem;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <h1>Fayda QR Auto-Scanner</h1>
+
+  <div class="card">
+    <div class="icon-bar">
+      <button id="iconStart" class="icon-btn" type="button" title="Start & Auto-Scan">
+        <span class="ico">📷</span>
+        <span>Scan</span>
+      </button>
+      <button id="iconZoomIn" class="icon-btn alt" type="button" title="Zoom In & Focus">
+        <span class="ico">🔍+</span>
+        <span>Zoom In</span>
+      </button>
+      <button id="iconZoomOut" class="icon-btn alt" type="button" title="Zoom Out & Focus">
+        <span class="ico">🔍-</span>
+        <span>Zoom Out</span>
+      </button>
+      <button id="iconStop" class="icon-btn alt" type="button" title="Stop Camera">
+        <span class="ico">⏹</span>
+        <span>Stop</span>
+      </button>
+    </div>
+
+    <div class="video-box">
+      <video id="video" playsinline muted autoplay></video>
+    </div>
+
+    <div id="statusText" class="status">Tap 📷 Scan — camera auto-zooms and focuses by itself.</div>
+    <div id="errorText" class="error"></div>
+
+    <label for="galleryInput">Or choose a QR screenshot/photo:</label>
+    <input id="galleryInput" type="file" accept="image/*" />
+
+    <label for="payloadInput">QR Payload:</label>
+    <textarea id="payloadInput" placeholder="Decoded QR text appears here automatically..."></textarea>
+    <button id="decodeBtn" class="decode-btn" type="button">Decode Text</button>
+  </div>
+
+  <div class="card" id="outputCard" style="display: none;">
+    <div class="result-box">
+      <img id="portraitImg" alt="Decoded ID Image" />
+      <div id="imgMeta" class="meta"></div>
+      <a id="downloadLink" download="fayda-portrait.webp" style="font-size: 0.85rem; font-weight: 600;">
+        Download Portrait (.webp)
+      </a>
+
+      <div class="fields">
+        <div class="row"><span class="k">Full Name:</span> <span id="fName"></span></div>
+        <div class="row"><span class="k">Version (V):</span> <span id="fVer"></span></div>
+        <div class="row"><span class="k">Gender (G):</span> <span id="fGen"></span></div>
+        <div class="row"><span class="k">Alias / FIN (A):</span> <span id="fAlias"></span></div>
+        <div class="row"><span class="k">Date of Birth (D):</span> <span id="fDob"></span></div>
+        <div class="row"><span class="k">Signature Header:</span> <span id="fSigHdr"></span></div>
+        <div class="row"><span class="k">Signature Token:</span> <span id="fSigRaw"></span></div>
+      </div>
+
+      <label for="rawDump" style="width:100%; text-align:left; margin-bottom:0;">Full QR String:</label>
+      <pre id="rawDump" class="raw"></pre>
+    </div>
+  </div>
+
+  <canvas id="workCanvas" style="display:none;"></canvas>
 </body>
 </html>
