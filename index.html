@@ -73,21 +73,20 @@
       object-fit: contain;
       background: #020617;
     }
-    /* Square QR focus boundary */
     .qr-square {
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 62%;
+      width: 64%;
       aspect-ratio: 1 / 1;
       max-width: 270px;
       max-height: 270px;
       transform: translate(-50%, -50%);
-      border: 2.5px solid rgba(255, 255, 255, 0.85);
+      border: 2.5px solid rgba(255, 255, 255, 0.88);
       border-radius: 14px;
       box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.42);
       pointer-events: none;
-      transition: border-color 0.2s ease, transform 0.2s ease;
+      transition: border-color 0.2s ease;
     }
     .qr-square.locked {
       border-color: #22c55e;
@@ -103,6 +102,8 @@
       font-weight: 600;
       color: #f87171;
       margin-top: 0.35rem;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
     label {
       display: block;
@@ -189,21 +190,21 @@
 
   <div class="card">
     <div class="btn-row">
-      <button id="startBtn" type="button">Camera Scan</button>
+      <button id="startBtn" type="button">Open Camera</button>
       <button id="stopBtn" type="button" class="secondary">Stop</button>
       <button id="sampleBtn" type="button" class="sample">Test Sample</button>
     </div>
 
     <div class="stage">
-      <video id="video" playsinline muted autoplay></video>
+      <video id="video" playsinline webkit-playsinline muted autoplay></video>
       <img id="galleryPreview" alt="Selected QR Image" />
       <div id="qrSquare" class="qr-square"></div>
     </div>
 
-    <div id="statusText" class="status">Tap "Camera Scan" to auto-focus &amp; auto-zoom inside the square, or pick an image from gallery.</div>
+    <div id="statusText" class="status">Tap "Open Camera" or choose an image from gallery.</div>
     <div id="errorText" class="error"></div>
 
-    <label for="galleryInput">Scan from Gallery / Image File (Google Lens style):</label>
+    <label for="galleryInput">Scan from Gallery / Image File:</label>
     <input id="galleryInput" type="file" accept="image/*" />
 
     <label for="payloadInput">QR Payload:</label>
@@ -356,28 +357,28 @@
 
     async function applyTrackFocusAndZoom(zoomValue) {
       if (!activeTrack || !activeTrack.getCapabilities) return;
-      const caps = activeTrack.getCapabilities();
-      const advanced = [];
+      try {
+        const caps = activeTrack.getCapabilities();
+        const advanced = [];
 
-      if (Array.isArray(caps.focusMode)) {
-        if (caps.focusMode.includes("continuous")) {
-          advanced.push({ focusMode: "continuous" });
-        } else if (caps.focusMode.includes("single-shot")) {
-          advanced.push({ focusMode: "single-shot" });
+        if (Array.isArray(caps.focusMode)) {
+          if (caps.focusMode.includes("continuous")) {
+            advanced.push({ focusMode: "continuous" });
+          } else if (caps.focusMode.includes("single-shot")) {
+            advanced.push({ focusMode: "single-shot" });
+          }
         }
-      }
 
-      if (caps.zoom && typeof zoomValue === "number") {
-        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoomValue));
-        advanced.push({ zoom: clamped });
-      }
+        if (caps.zoom && typeof zoomValue === "number") {
+          const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoomValue));
+          advanced.push({ zoom: clamped });
+        }
 
-      if (advanced.length > 0) {
-        try {
+        if (advanced.length > 0) {
           await activeTrack.applyConstraints({ advanced });
-        } catch {
-          // Ignore unsupported hardware constraints
         }
+      } catch {
+        // Ignore if hardware does not expose zoom/focus constraints
       }
     }
 
@@ -454,7 +455,7 @@
     }
 
     async function scanLoop() {
-      if (!stream || !video.videoWidth || !video.videoHeight) {
+      if (!stream || video.readyState < 2) {
         scanTimer = setTimeout(scanLoop, 180);
         return;
       }
@@ -477,7 +478,6 @@
 
     function startAutoZoomAndFocus() {
       if (autoCycleTimer) clearInterval(autoCycleTimer);
-      // Automatically zoom in and out to locate and focus on the QR code
       const levels = [1.0, 1.5, 2.2, 2.8, 1.8, 1.2];
       let idx = 0;
 
@@ -487,8 +487,32 @@
         idx += 1;
         cropZoom = level;
         await applyTrackFocusAndZoom(level);
-        statusText.textContent = `Auto-zooming & focusing inside square (${level.toFixed(1)}x)...`;
+        statusText.textContent = `Auto-focusing & zooming inside square (${level.toFixed(1)}x)...`;
       }, 1700);
+    }
+
+    async function acquireStream() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error(
+          "Camera API unavailable. Ensure you are on HTTPS (like GitHub Pages) or localhost, and check browser permissions."
+        );
+      }
+
+      const attempts = [
+        { audio: false, video: { facingMode: { ideal: "environment" } } },
+        { audio: false, video: { facingMode: "user" } },
+        { audio: false, video: true },
+      ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("Unable to open any camera.");
     }
 
     async function startCamera() {
@@ -497,27 +521,22 @@
       qrSquare.classList.remove("locked");
       galleryPreview.style.display = "none";
       video.style.display = "block";
-      statusText.textContent = "Opening camera & focusing automatically...";
+      statusText.textContent = "Requesting camera access...";
 
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-        });
+        stream = await acquireStream();
         video.srcObject = stream;
         activeTrack = stream.getVideoTracks()[0] || null;
         await video.play();
         await applyTrackFocusAndZoom(1.0);
         startAutoZoomAndFocus();
-        statusText.textContent = "Align QR code inside the square — auto-focusing & zooming...";
+        statusText.textContent = "Align QR inside the square — auto-focusing & zooming...";
         scanLoop();
       } catch (err) {
-        errorText.textContent = "Camera error: " + (err.message || err);
-        statusText.textContent = "Choose an image from gallery below or tap Test Sample.";
+        const name = err && err.name ? `${err.name}: ` : "";
+        const msg = err && err.message ? err.message : String(err);
+        errorText.textContent = `${name}${msg}`;
+        statusText.textContent = "Camera blocked or unavailable — use gallery scan or Test Sample below.";
       }
     }
 
