@@ -1,526 +1,529 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QR Reader</title>
-<style>
-  :root {
-    --bg: #f3f5f4;
-    --surface: #ffffff;
-    --ink: #14211d;
-    --muted: #5b6b66;
-    --line: #d5dcd9;
-    --accent: #0b6b57;
-    --accent-ink: #ffffff;
-    --ok: #0b6b57;
-    --bad: #b3261e;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #101614;
-      --surface: #19211e;
-      --ink: #e8efec;
-      --muted: #9bada6;
-      --line: #2c3834;
-      --accent: #3fcfaa;
-      --accent-ink: #062018;
-      --ok: #3fcfaa;
-      --bad: #ff8a80;
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fayda QR Auto-Scanner</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 1rem;
+      background: #f1f5f9;
+      color: #0f172a;
     }
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; }
-  body {
-    background: var(--bg);
-    color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: 16px;
-  }
-  main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
-  h1 { font-size: 1.4rem; margin: 4px 0 0; }
-  p.sub { margin: 0; color: var(--muted); }
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 14px;
-  }
-  .viewer {
-    position: relative;
-    background: #000;
-    border-radius: 8px;
-    overflow: hidden;
-    aspect-ratio: 4 / 3;
-  }
-  video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .frame {
-    position: absolute; inset: 12%;
-    border: 3px solid rgba(255,255,255,.85);
-    border-radius: 12px;
-    pointer-events: none;
-    box-shadow: 0 0 0 9999px rgba(0,0,0,.28);
-    transition: border-color .15s;
-  }
-  .viewer.found .frame { border-color: #3fe0a8; }
-  .focus-ring {
-    position: absolute; width: 64px; height: 64px;
-    border: 2px solid #fff; border-radius: 50%;
-    transform: translate(-50%, -50%) scale(1.4);
-    opacity: 0; pointer-events: none;
-  }
-  .focus-ring.go { animation: ring .7s ease-out; }
-  @keyframes ring {
-    0% { opacity: 1; transform: translate(-50%, -50%) scale(1.4); }
-    100% { opacity: 0; transform: translate(-50%, -50%) scale(.8); }
-  }
-  @media (prefers-reduced-motion: reduce) { .focus-ring.go { animation: none; } }
-  .placeholder {
-    position: absolute; inset: 0; display: grid; place-items: center;
-    color: #cfd8d4; text-align: center; padding: 24px; font-size: .95rem;
-  }
-  .status { margin: 10px 0 0; font-size: .92rem; color: var(--muted); min-height: 1.4em; }
-  .status.ok { color: var(--ok); }
-  .status.bad { color: var(--bad); }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  button, .filebtn {
-    font: inherit; font-weight: 600;
-    background: var(--surface); color: var(--ink);
-    border: 1px solid var(--line); border-radius: 8px;
-    padding: 9px 14px; cursor: pointer;
-  }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible, .filebtn:focus-within, input:focus-visible, summary:focus-visible {
-    outline: 3px solid var(--accent); outline-offset: 2px;
-  }
-  .filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .filebtn { position: relative; display: inline-block; }
-  .zoom { display: none; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: .9rem; }
-  .zoom input { flex: 1; }
-  h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  .meta { color: var(--muted); font-size: .88rem; margin: 0 0 10px; }
-  pre.raw {
-    margin: 0; padding: 12px; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px;
-    white-space: pre-wrap; word-break: break-all;
-    font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
-    max-height: 340px; overflow: auto; user-select: all;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-  td, th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  th { width: 38%; color: var(--muted); font-weight: 600; word-break: break-word; }
-  td { word-break: break-word; }
-  .tablewrap { overflow-x: auto; }
-  details { margin-top: 10px; }
-  summary { cursor: pointer; font-weight: 600; }
-  ul.history { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  ul.history button { width: 100%; text-align: left; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hidden { display: none !important; }
-  a { color: var(--accent); }
-</style>
+    h1 { font-size: 1.3rem; margin: 0 0 0.75rem; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .icon-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .icon-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2rem;
+      padding: 0.65rem 0.4rem;
+      border-radius: 10px;
+      border: 1px solid #0f172a;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn span.ico { font-size: 1.25rem; line-height: 1; }
+    .icon-btn.alt {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #94a3b8;
+    }
+    .video-box {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000000;
+      margin-bottom: 0.5rem;
+    }
+    video {
+      width: 100%;
+      max-height: 430px;
+      display: block;
+      object-fit: cover;
+    }
+    .status { font-size: 0.85rem; font-weight: 600; color: #0f766e; }
+    .error { font-size: 0.85rem; font-weight: 600; color: #b91c1c; margin-top: 0.4rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin: 0.7rem 0 0.3rem; color: #334155; }
+    textarea {
+      width: 100%;
+      min-height: 75px;
+      padding: 0.6rem;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      font-family: monospace;
+      font-size: 0.78rem;
+    }
+    .action-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-top: 0.5rem;
+    }
+    .decode-btn {
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      border: 1px solid #0f172a;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sample-btn {
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      border: 1px solid #0f766e;
+      background: #f0fdfa;
+      color: #0f766e;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .result-box { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; text-align: center; }
+    #portraitImg {
+      max-width: 100%;
+      width: auto;
+      height: auto;
+      max-height: 420px;
+      object-fit: contain;
+      border-radius: 10px;
+      border: 1px solid #94a3b8;
+      background: #f8fafc;
+    }
+    .meta { font-size: 0.8rem; color: #475569; }
+    .fields {
+      width: 100%;
+      text-align: left;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+    }
+    .row { padding: 0.4rem 0; border-bottom: 1px solid #e2e8f0; word-break: break-word; }
+    .row:last-child { border-bottom: none; }
+    .k { font-weight: 700; color: #475569; }
+    pre.raw {
+      width: 100%;
+      max-height: 150px;
+      overflow: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 0.65rem;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>QR reader</h1>
-    <p class="sub">Point the camera at a QR code. The full content appears below.</p>
-  </header>
+  <h1>Fayda QR Auto-Scanner</h1>
 
-  <section class="panel" aria-label="Scanner">
-    <div class="viewer" id="viewer">
-      <video id="video" playsinline muted></video>
-      <div class="frame"></div>
-      <div class="focus-ring" id="ring"></div>
-      <div class="placeholder" id="placeholder">Camera is off. Press Start camera.</div>
-    </div>
-    <p class="status" id="status" role="status" aria-live="polite"></p>
-
-    <label class="zoom" id="zoomWrap">Zoom
-      <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
-    </label>
-
-    <div class="row">
-      <button class="primary" id="startBtn">Start camera</button>
-      <button id="stopBtn" disabled>Stop</button>
-      <button id="focusBtn" disabled>Refocus</button>
-      <button id="torchBtn" class="hidden" disabled>Light</button>
-      <button id="flipBtn" disabled>Switch camera</button>
-      <label class="filebtn">Scan a photo
-        <input type="file" id="file" accept="image/*">
-      </label>
-    </div>
-  </section>
-
-  <section class="panel hidden" id="result" aria-label="Result">
-    <h2>Scanned content</h2>
-    <p class="meta" id="meta"></p>
-    <pre class="raw" id="raw"></pre>
-    <div class="row">
-      <button id="copyBtn">Copy text</button>
-      <button id="saveBtn">Save as file</button>
-      <button id="againBtn" class="primary">Scan again</button>
+  <div class="card">
+    <div class="icon-bar">
+      <button id="iconStart" class="icon-btn" type="button" title="Start & Auto-Scan">
+        <span class="ico">📷</span>
+        <span>Scan</span>
+      </button>
+      <button id="iconZoomIn" class="icon-btn alt" type="button" title="Zoom In & Focus">
+        <span class="ico">🔍+</span>
+        <span>Zoom In</span>
+      </button>
+      <button id="iconZoomOut" class="icon-btn alt" type="button" title="Zoom Out & Focus">
+        <span class="ico">🔍-</span>
+        <span>Zoom Out</span>
+      </button>
+      <button id="iconStop" class="icon-btn alt" type="button" title="Stop Camera">
+        <span class="ico">⏹</span>
+        <span>Stop</span>
+      </button>
     </div>
 
-    <details id="fieldsBox" open>
-      <summary>Fields found</summary>
-      <div class="tablewrap"><table id="fields"></table></div>
-    </details>
-    <details id="hexBox">
-      <summary>Raw bytes (hex)</summary>
-      <pre class="raw" id="hex"></pre>
-    </details>
-  </section>
+    <div class="video-box">
+      <video id="video" playsinline muted autoplay></video>
+    </div>
 
-  <section class="panel hidden" id="histBox" aria-label="History">
-    <h2>Earlier scans</h2>
-    <ul class="history" id="history"></ul>
-  </section>
-</main>
+    <div id="statusText" class="status">Tap 📷 Scan — camera auto-zooms and focuses by itself.</div>
+    <div id="errorText" class="error"></div>
 
-<!-- Fallback decoder for browsers without the native BarcodeDetector API -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
-<script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const video = $('video'), viewer = $('viewer'), statusEl = $('status');
-  const startBtn = $('startBtn'), stopBtn = $('stopBtn'), focusBtn = $('focusBtn');
-  const torchBtn = $('torchBtn'), flipBtn = $('flipBtn'), fileInput = $('file');
-  const zoomWrap = $('zoomWrap'), zoomInput = $('zoom');
+    <label for="galleryInput">Or choose a QR screenshot/photo:</label>
+    <input id="galleryInput" type="file" accept="image/*" />
 
-  let stream = null, track = null, running = false, facing = 'environment';
-  let torchOn = false, nativeDetector = null, lastRaw = '', lastBytes = null;
-  let history = [];
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    <label for="payloadInput">QR Payload:</label>
+    <textarea id="payloadInput" placeholder="Decoded QR text appears here automatically..."></textarea>
 
-  function setStatus(msg, kind = '') {
-    statusEl.textContent = msg;
-    statusEl.className = 'status ' + kind;
-  }
+    <div class="action-row">
+      <button id="decodeBtn" class="decode-btn" type="button">Decode Text</button>
+      <button id="sampleBtn" class="sample-btn" type="button">Test Sample</button>
+    </div>
+  </div>
 
-  // ---------- Detector setup ----------
-  async function initDetector() {
-    if ('BarcodeDetector' in window) {
+  <div class="card" id="outputCard" style="display: none;">
+    <div class="result-box">
+      <img id="portraitImg" alt="Decoded ID Image" />
+      <div id="imgMeta" class="meta"></div>
+      <a id="downloadLink" download="fayda-portrait.webp" style="font-size: 0.85rem; font-weight: 600;">
+        Download Portrait (.webp)
+      </a>
+
+      <div class="fields">
+        <div class="row"><span class="k">Full Name:</span> <span id="fName"></span></div>
+        <div class="row"><span class="k">Version (V):</span> <span id="fVer"></span></div>
+        <div class="row"><span class="k">Gender (G):</span> <span id="fGen"></span></div>
+        <div class="row"><span class="k">Alias / FIN (A):</span> <span id="fAlias"></span></div>
+        <div class="row"><span class="k">Date of Birth (D):</span> <span id="fDob"></span></div>
+        <div class="row"><span class="k">Signature Header:</span> <span id="fSigHdr"></span></div>
+        <div class="row"><span class="k">Signature Token:</span> <span id="fSigRaw"></span></div>
+      </div>
+
+      <label for="rawDump" style="width:100%; text-align:left; margin-bottom:0;">Full QR String:</label>
+      <pre id="rawDump" class="raw"></pre>
+    </div>
+  </div>
+
+  <canvas id="workCanvas" style="display:none;"></canvas>
+
+  <script type="module">
+    import { readBarcodes } from "https://cdn.jsdelivr.net/npm/zxing-wasm@2/reader/index.js";
+
+    const SAMPLE_FAYDA_PAYLOAD = "UklGRiwCAABXRUJQVlA4ICACAABwEQCdASpOAGQAP1GUv1WwqqajMzJLahAqCWcA0q84hPqFaU2UDedAOtGbJPPGUeTYFq70N5VHg9inYHaOHvXWkTLyvAnCPEu2wBC7WLgXXhcFEGE_5pgRtKL1U-bgef_xbrX6qwphu6MbMNGRkKZLtC64JNTjMPghNOkp0rBaJxqYdaBSWLlZXwwEF5qFEnuhEKIAAP7wjj_3l9MATX__GS8R2Ay0LV6HPZHOs2NOHrozgI1sVJDS3tDipU-PlqTiAXqIir_t1ueRc1DLIEjdzS9Zzk4CqEMlSsS_RL1Q1Q52iUDTeKDR1iASEk3aWadgC9diSdE2YMQ3v5UJrmjCxUlHg7DHk6vxzenq_zg6GubHuPma_UCLkgmkxoXB043-iGXSRbZ7SZIuAHA_gC9_ygDBUkMF-ladDY2Vkmm9unMovZMPLwxLs2JKkuOm7j0lQhLu8UNMxoeTFlu_vlG6jG04IDac91msx5n6nhhtrTt8_B6zE2QnT2Yen4HbeeHJFPF8COVkQBjz9nvp3gNTrlvE54_SowrefqqXxrNEtF2atYxorCkabmpYpnIuY08XL1XGLMCjyqwSIJS9-Qa_cMwh_QRNDbwfekUEVPxS4LuWiXqziBYn4Xg_o9XMHmYWohFuPZf0THcWmn8SdqM-Ip9RDEVucyKM4doQPYQTuP5w5_DGY0hNQGq4OfqnS-nWz4DAx0sWSaA1yZ2IAAAA:DLT:Fikre Tesfay Weldeselassie:V:4:G:M:A:4361  4657  2902  6801:D:1989/04/06:SIGN:eyJhbGciOiJSUzI1NiJ9..QmMbsRNxc4_jUCpLq4Myf6JeDQrxIFTypNZb8a_pYdb2ciqTof-XTmdJStL_AwTRBjbUPbihiLhylSf_jEwiTraZiqR4r2UvfbEc99YIHclPRwa52iyt4qqjtmNn4B4xrVmYUFduOW4zkS39_6xXjIqnb4uXj4DR-AWuV8IQVOnS-S-yMthwTtiyLR3KSvMac0mNIejD5o9AX6jQkOke0b5RHxN1x9nec9StVXbtekxoeBtl4B3yzrXJaseTy2yW70kyGFRseufIt8YkwV7v1mYGozCkmE-w3let4iqRDMYJyEPfuezQDSy9rSzuHnTKhRLi03ROGCFWErG88Ykc3Q";
+
+    const video = document.getElementById("video");
+    const workCanvas = document.getElementById("workCanvas");
+    const ctx = workCanvas.getContext("2d", { willReadFrequently: true });
+    const statusText = document.getElementById("statusText");
+    const errorText = document.getElementById("errorText");
+    const outputCard = document.getElementById("outputCard");
+    const payloadInput = document.getElementById("payloadInput");
+    const portraitImg = document.getElementById("portraitImg");
+    const imgMeta = document.getElementById("imgMeta");
+    const downloadLink = document.getElementById("downloadLink");
+    const rawDump = document.getElementById("rawDump");
+
+    let stream = null;
+    let activeTrack = null;
+    let scanTimer = null;
+    let autoZoomTimer = null;
+    let currentZoom = 1.0;
+    let zoomRange = null;
+    let busy = false;
+    let detector = null;
+
+    if ("BarcodeDetector" in window) {
       try {
-        const formats = await BarcodeDetector.getSupportedFormats();
-        if (formats.includes('qr_code')) nativeDetector = new BarcodeDetector({ formats: ['qr_code'] });
-      } catch (e) { nativeDetector = null; }
+        detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      } catch {
+        detector = null;
+      }
     }
-  }
 
-  // Decode any drawable source. Returns { text, bytes } or null.
-  async function decode(source, w, h) {
-    if (nativeDetector) {
-      try {
-        const codes = await nativeDetector.detect(source);
-        if (codes.length) return { text: codes[0].rawValue, bytes: null };
-      } catch (e) { /* fall through to jsQR */ }
+    function b64UrlToJson(part) {
+      const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+      const pad = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+      return JSON.parse(atob(pad));
     }
-    if (typeof jsQR === 'function') {
-      const maxW = 1920;
-      const scale = Math.min(1, maxW / w);
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
-      if (r) return { text: r.data, bytes: r.binaryData ? Uint8Array.from(r.binaryData) : null };
-    }
-    return null;
-  }
 
-  // ---------- Camera ----------
-  async function openCamera() {
-    closeCamera();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setStatus('This page needs HTTPS (or localhost) to use the camera.', 'bad');
-      return;
-    }
-    setStatus('Starting camera…');
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: facing },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        }
-      });
-    } catch (e) {
-      const msg = e && e.name === 'NotAllowedError'
-        ? 'Camera permission was denied. Allow it in the browser settings and try again.'
-        : 'Could not open the camera: ' + (e && e.message ? e.message : e);
-      setStatus(msg, 'bad');
-      return;
-    }
-    track = stream.getVideoTracks()[0];
-    video.srcObject = stream;
-    await video.play();
-    $('placeholder').classList.add('hidden');
-    viewer.classList.remove('found');
-    await applyFocus();
-    setupExtras();
-    startBtn.disabled = true;
-    [stopBtn, focusBtn, flipBtn].forEach(b => b.disabled = false);
-    running = true;
-    setStatus('Looking for a QR code. Hold steady, 15–25 cm away.');
-    loop();
-  }
+    function decodeFullPayload(raw) {
+      const text = raw.trim();
+      if (!text) throw new Error("Empty QR payload.");
 
-  function closeCamera() {
-    running = false;
-    if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null; track = null; torchOn = false;
-    video.srcObject = null;
-    $('placeholder').classList.remove('hidden');
-    startBtn.disabled = false;
-    [stopBtn, focusBtn, flipBtn, torchBtn].forEach(b => b.disabled = true);
-    torchBtn.classList.add('hidden');
-    zoomWrap.style.display = 'none';
-  }
+      const dltIdx = text.indexOf(":DLT:");
+      if (dltIdx === -1) {
+        throw new Error("QR read succeeded, but ':DLT:' was not found in the payload.");
+      }
 
-  async function applyFocus(point) {
-    if (!track || !track.getCapabilities) return;
-    const caps = track.getCapabilities();
-    const adv = {};
-    if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
-    if (point && caps.focusMode && caps.focusMode.includes('single-shot')) {
-      adv.focusMode = 'single-shot';
-      if (caps.pointsOfInterest) adv.pointsOfInterest = [point];
-    }
-    if (Object.keys(adv).length) {
-      try { await track.applyConstraints({ advanced: [adv] }); } catch (e) {}
-    }
-    // After a single-shot focus, go back to continuous
-    if (point && caps.focusMode && caps.focusMode.includes('continuous')) {
-      setTimeout(() => track && track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}), 900);
-    }
-  }
+      const photoB64 = text.slice(0, dltIdx).trim().replace(/-/g, "+").replace(/_/g, "/");
+      const photoUrl = `data:image/webp;base64,${photoB64}`;
 
-  function setupExtras() {
-    if (!track || !track.getCapabilities) return;
-    const caps = track.getCapabilities();
-    if (caps.torch) { torchBtn.classList.remove('hidden'); torchBtn.disabled = false; }
-    if (caps.zoom) {
-      zoomInput.min = caps.zoom.min; zoomInput.max = caps.zoom.max;
-      zoomInput.step = caps.zoom.step || 0.1;
-      zoomInput.value = (track.getSettings().zoom) || caps.zoom.min;
-      zoomWrap.style.display = 'flex';
-    }
-  }
+      const afterDlt = text.slice(dltIdx + 5);
+      const signIdx = afterDlt.indexOf(":SIGN:");
+      const metaPart = signIdx === -1 ? afterDlt : afterDlt.slice(0, signIdx);
+      const sigPart = signIdx === -1 ? "" : afterDlt.slice(signIdx + 6).trim();
 
-  async function loop() {
-    while (running) {
-      if (video.readyState >= 2 && video.videoWidth) {
-        let res = null;
-        try { res = await decode(video, video.videoWidth, video.videoHeight); } catch (e) {}
-        if (res && res.text) {
-          viewer.classList.add('found');
-          if (navigator.vibrate) navigator.vibrate(60);
-          closeCamera();
-          showResult(res.text, res.bytes, 'camera');
-          return;
+      const segments = metaPart.split(":");
+      const fullName = segments[0] || "";
+      const fields = {};
+      for (let i = 1; i < segments.length - 1; i += 2) {
+        if (segments[i]) fields[segments[i]] = segments[i + 1];
+      }
+
+      let sigHeaderText = "None";
+      if (sigPart) {
+        const [hdr] = sigPart.split(".");
+        if (hdr) {
+          try {
+            sigHeaderText = JSON.stringify(b64UrlToJson(hdr));
+          } catch {
+            sigHeaderText = "Present";
+          }
         }
       }
-      await new Promise(r => setTimeout(r, nativeDetector ? 80 : 120));
-    }
-  }
 
-  // ---------- Photo upload ----------
-  fileInput.addEventListener('change', async () => {
-    const f = fileInput.files && fileInput.files[0];
-    if (!f) return;
-    setStatus('Reading photo…');
-    try {
-      const bmp = await createImageBitmap(f);
-      let res = await decode(bmp, bmp.width, bmp.height);
-      // Retry at smaller sizes: very large photos sometimes decode better downscaled
-      for (const s of [0.5, 0.35]) {
-        if (res) break;
-        const c = document.createElement('canvas');
-        c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-        res = await decode(c, c.width, c.height);
-      }
-      if (res) { closeCamera(); showResult(res.text, res.bytes, 'photo'); }
-      else setStatus('No QR code found in that photo. Try a sharper, closer photo.', 'bad');
-    } catch (e) {
-      setStatus('Could not read that image.', 'bad');
+      return {
+        photoUrl,
+        fullName,
+        version: fields.V || "N/A",
+        gender: fields.G || "N/A",
+        alias: fields.A || "N/A",
+        dob: fields.D || "N/A",
+        sigHeaderText,
+        sigRaw: sigPart || "None",
+        fullText: text,
+      };
     }
-    fileInput.value = '';
-  });
 
-  // ---------- Result display ----------
-  function hexOf(bytes) {
-    const out = [];
-    for (let i = 0; i < bytes.length; i += 16) {
-      const chunk = Array.from(bytes.slice(i, i + 16));
-      out.push(String(i).padStart(4, '0') + '  ' + chunk.map(b => b.toString(16).padStart(2, '0')).join(' '));
-    }
-    return out.join('\n');
-  }
-
-  function flatten(obj, prefix = '', rows = []) {
-    if (obj !== null && typeof obj === 'object') {
-      for (const k of Object.keys(obj)) flatten(obj[k], prefix ? prefix + '.' + k : k, rows);
-    } else {
-      rows.push([prefix || 'value', String(obj)]);
-    }
-    return rows;
-  }
-
-  function parseFields(text) {
-    const t = text.trim();
-    // JSON
-    if (/^[\[{]/.test(t)) {
-      try { return { kind: 'JSON', rows: flatten(JSON.parse(t)) }; } catch (e) {}
-    }
-    // URL (including query parameters)
-    if (/^https?:\/\//i.test(t)) {
-      try {
-        const u = new URL(t);
-        const rows = [['Link', t], ['Host', u.host], ['Path', u.pathname]];
-        u.searchParams.forEach((v, k) => rows.push(['?' + k, v]));
-        return { kind: 'Link', rows };
-      } catch (e) {}
-    }
-    // JWT-like token
-    if (/^[\w-]+\.[\w-]+\.[\w-]*$/.test(t)) {
-      try {
-        const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
-        const parts = t.split('.');
-        const rows = [];
-        flatten(dec(parts[0]), 'header', rows);
-        flatten(dec(parts[1]), 'payload', rows);
-        return { kind: 'Signed token (JWT)', rows };
-      } catch (e) {}
-    }
-    // key: value / key=value lines
-    const lines = t.split(/\r?\n|;(?=\s*\w+\s*[:=])/).map(s => s.trim()).filter(Boolean);
-    const kv = lines.map(l => l.match(/^([^:=]{1,40})\s*[:=]\s*(.*)$/)).filter(Boolean);
-    if (lines.length > 1 && kv.length >= Math.ceil(lines.length / 2)) {
-      return { kind: 'Key / value text', rows: kv.map(m => [m[1].trim(), m[2].trim()]) };
-    }
-    // vCard / WiFi
-    if (/^WIFI:/i.test(t)) {
-      const rows = [];
-      t.slice(5).split(/(?<!\\);/).forEach(p => {
-        const i = p.indexOf(':');
-        if (i > 0) rows.push([p.slice(0, i), p.slice(i + 1)]);
-      });
-      return { kind: 'Wi-Fi', rows };
-    }
-    return { kind: 'Plain text', rows: [] };
-  }
-
-  function showResult(text, bytes, source) {
-    lastRaw = text; lastBytes = bytes;
-    const enc = new TextEncoder().encode(text);
-    const parsed = parseFields(text);
-
-    $('result').classList.remove('hidden');
-    $('raw').textContent = text;
-    $('meta').textContent =
-      `Type: ${parsed.kind} · ${text.length} characters · ${enc.length} bytes · from ${source}`;
-
-    const tbl = $('fields');
-    tbl.textContent = '';
-    if (parsed.rows.length) {
-      $('fieldsBox').classList.remove('hidden');
-      parsed.rows.forEach(([k, v]) => {
-        const tr = document.createElement('tr');
-        const th = document.createElement('th'); th.textContent = k;
-        const td = document.createElement('td');
-        if (/^https?:\/\//i.test(v)) {
-          const a = document.createElement('a');
-          a.href = v; a.textContent = v; a.target = '_blank'; a.rel = 'noopener noreferrer';
-          td.appendChild(a);
-        } else td.textContent = v;
-        tr.append(th, td); tbl.appendChild(tr);
-      });
-    } else {
-      $('fieldsBox').classList.add('hidden');
-    }
-    $('hex').textContent = hexOf(bytes || enc);
-
-    // history (kept in memory only)
-    if (!history.length || history[0] !== text) history.unshift(text);
-    history = history.slice(0, 20);
-    renderHistory();
-
-    setStatus('Scan complete.', 'ok');
-    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function renderHistory() {
-    const ul = $('history'); ul.textContent = '';
-    history.forEach(t => {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.textContent = t.replace(/\s+/g, ' ');
-      b.title = t;
-      b.addEventListener('click', () => showResult(t, null, 'history'));
-      li.appendChild(b); ul.appendChild(li);
+    portraitImg.addEventListener("load", () => {
+      imgMeta.textContent = `Embedded WebP size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px`;
     });
-    $('histBox').classList.toggle('hidden', history.length < 2);
-  }
 
-  // ---------- Buttons ----------
-  startBtn.addEventListener('click', openCamera);
-  stopBtn.addEventListener('click', () => { closeCamera(); setStatus('Camera stopped.'); });
-  focusBtn.addEventListener('click', () => applyFocus({ x: 0.5, y: 0.5 }));
-  flipBtn.addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; openCamera(); });
-  $('againBtn').addEventListener('click', () => { $('result').classList.add('hidden'); openCamera(); });
-
-  torchBtn.addEventListener('click', async () => {
-    if (!track) return;
-    torchOn = !torchOn;
-    try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) { torchOn = !torchOn; }
-    torchBtn.textContent = torchOn ? 'Light off' : 'Light';
-  });
-
-  zoomInput.addEventListener('input', () => {
-    if (track) track.applyConstraints({ advanced: [{ zoom: Number(zoomInput.value) }] }).catch(() => {});
-  });
-
-  // Tap the video to focus on that point
-  viewer.addEventListener('click', e => {
-    if (!track) return;
-    const r = viewer.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    const ring = $('ring');
-    ring.style.left = (x * 100) + '%'; ring.style.top = (y * 100) + '%';
-    ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
-    applyFocus({ x, y });
-  });
-
-  $('copyBtn').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(lastRaw); setStatus('Copied.', 'ok'); }
-    catch (e) {
-      const range = document.createRange(); range.selectNodeContents($('raw'));
-      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
-      setStatus('Text selected. Press copy on your device.');
+    function renderDecoded(raw) {
+      errorText.textContent = "";
+      try {
+        const d = decodeFullPayload(raw);
+        portraitImg.src = d.photoUrl;
+        downloadLink.href = d.photoUrl;
+        document.getElementById("fName").textContent = d.fullName;
+        document.getElementById("fVer").textContent = d.version;
+        document.getElementById("fGen").textContent = d.gender;
+        document.getElementById("fAlias").textContent = d.alias;
+        document.getElementById("fDob").textContent = d.dob;
+        document.getElementById("fSigHdr").textContent = d.sigHeaderText;
+        document.getElementById("fSigRaw").textContent = d.sigRaw;
+        rawDump.textContent = d.fullText;
+        outputCard.style.display = "block";
+        outputCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (e) {
+        outputCard.style.display = "none";
+        errorText.textContent = e.message || "Failed to decode payload.";
+      }
     }
-  });
 
-  $('saveBtn').addEventListener('click', () => {
-    const blob = new Blob([lastRaw], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'qr-content-' + new Date().toISOString().replace(/[:.]/g, '-') + '.txt';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
+    async function setZoomAndFocus(targetZoom) {
+      if (!activeTrack || !activeTrack.getCapabilities) return;
+      const caps = activeTrack.getCapabilities();
+      const adv = [];
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) { closeCamera(); setStatus('Camera paused. Press Start camera to continue.'); } });
+      if (Array.isArray(caps.focusMode)) {
+        if (caps.focusMode.includes("continuous")) adv.push({ focusMode: "continuous" });
+        else if (caps.focusMode.includes("single-shot")) adv.push({ focusMode: "single-shot" });
+      }
 
-  initDetector().then(() => {
-    if (!nativeDetector && typeof jsQR !== 'function') {
-      setStatus('No decoder available. Check your internet connection and reload.', 'bad');
+      if (caps.zoom && typeof targetZoom === "number") {
+        zoomRange = caps.zoom;
+        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
+        currentZoom = clamped;
+        adv.push({ zoom: clamped });
+      }
+
+      if (adv.length > 0) {
+        try {
+          await activeTrack.applyConstraints({ advanced: adv });
+        } catch {
+          // Ignore if lens does not support requested constraint
+        }
+      }
     }
-  });
-})();
-</script>
+
+    function stopScanner() {
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      if (autoZoomTimer) {
+        clearInterval(autoZoomTimer);
+        autoZoomTimer = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      activeTrack = null;
+      busy = false;
+    }
+
+    async function onQrDetected(text) {
+      stopScanner();
+      payloadInput.value = text;
+      statusText.textContent = "QR read! Decoding all information...";
+      renderDecoded(text);
+      statusText.textContent = "Decoded.";
+    }
+
+    async function decodeImageSource(source, width, height) {
+      if (detector) {
+        try {
+          const res = await detector.detect(source);
+          if (res && res.length > 0 && res[0].rawValue) {
+            return res[0].rawValue;
+          }
+        } catch {
+          // Fallback to ZXing WASM
+        }
+      }
+
+      const maxSide = 1400;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      const w = Math.max(1, Math.floor(width * scale));
+      const h = Math.max(1, Math.floor(height * scale));
+      workCanvas.width = w;
+      workCanvas.height = h;
+      ctx.drawImage(source, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+
+      const results = await readBarcodes(imageData, {
+        formats: ["QRCode"],
+        tryHarder: true,
+        tryRotate: true,
+        tryInvert: true,
+      });
+
+      if (results && results.length > 0 && results[0].text) {
+        return results[0].text;
+      }
+      return null;
+    }
+
+    async function scanLoop() {
+      if (!stream || !video.videoWidth || !video.videoHeight) {
+        scanTimer = setTimeout(scanLoop, 180);
+        return;
+      }
+      if (!busy) {
+        busy = true;
+        try {
+          const found = await decodeImageSource(video, video.videoWidth, video.videoHeight);
+          if (found) {
+            await onQrDetected(found);
+            return;
+          }
+        } catch {
+          // Continue scanning
+        } finally {
+          busy = false;
+        }
+      }
+      scanTimer = setTimeout(scanLoop, 180);
+    }
+
+    function startAutoZoomSearch() {
+      if (autoZoomTimer) clearInterval(autoZoomTimer);
+      const steps = [1.0, 1.6, 2.2, 1.3];
+      let idx = 0;
+
+      autoZoomTimer = setInterval(async () => {
+        if (!activeTrack) return;
+        const nextZ = steps[idx % steps.length];
+        idx += 1;
+        await setZoomAndFocus(nextZ);
+        statusText.textContent = `Auto-searching & focusing (${currentZoom.toFixed(1)}x)...`;
+      }, 2200);
+    }
+
+    async function startCamera() {
+      stopScanner();
+      errorText.textContent = "";
+      statusText.textContent = "Starting camera & auto-focus...";
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+        });
+        video.srcObject = stream;
+        activeTrack = stream.getVideoTracks()[0] || null;
+        await video.play();
+        await setZoomAndFocus(1.2);
+        startAutoZoomSearch();
+        statusText.textContent = "Auto-zooming & looking for QR code...";
+        scanLoop();
+      } catch (err) {
+        errorText.textContent = "Camera error: " + (err.message || err);
+        statusText.textContent = "Use gallery photo or tap Test Sample below.";
+      }
+    }
+
+    // 4 Control Icons: Start/Scan, Zoom In, Zoom Out, Stop
+    document.getElementById("iconStart").addEventListener("click", startCamera);
+    document.getElementById("iconZoomIn").addEventListener("click", async () => {
+      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
+      await setZoomAndFocus(currentZoom + step);
+      await setZoomAndFocus(currentZoom);
+      statusText.textContent = `Zoomed in (${currentZoom.toFixed(1)}x) & focused.`;
+    });
+    document.getElementById("iconZoomOut").addEventListener("click", async () => {
+      const step = zoomRange ? (zoomRange.max - zoomRange.min) * 0.15 || 0.3 : 0.3;
+      await setZoomAndFocus(currentZoom - step);
+      await setZoomAndFocus(currentZoom);
+      statusText.textContent = `Zoomed out (${currentZoom.toFixed(1)}x) & focused.`;
+    });
+    document.getElementById("iconStop").addEventListener("click", () => {
+      stopScanner();
+      statusText.textContent = "Stopped.";
+    });
+
+    document.getElementById("decodeBtn").addEventListener("click", () => {
+      renderDecoded(payloadInput.value);
+    });
+
+    document.getElementById("sampleBtn").addEventListener("click", () => {
+      stopScanner();
+      payloadInput.value = SAMPLE_FAYDA_PAYLOAD;
+      statusText.textContent = "Loaded sample Fayda payload and decoded.";
+      renderDecoded(SAMPLE_FAYDA_PAYLOAD);
+    });
+
+    document.getElementById("galleryInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      errorText.textContent = "";
+      statusText.textContent = "Reading QR from photo...";
+
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const found = await decodeImageSource(img, img.width, img.height);
+          URL.revokeObjectURL(url);
+          if (found) {
+            await onQrDetected(found);
+          } else {
+            errorText.textContent = "No QR code detected in the image.";
+          }
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          errorText.textContent = "Image scan failed: " + (err.message || err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        errorText.textContent = "Could not load selected image.";
+      };
+      img.src = url;
+    });
+  </script>
 </body>
 </html>
