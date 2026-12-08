@@ -32,8 +32,8 @@
       flex-wrap: wrap;
       margin-bottom: 0.75rem;
     }
-    button {
-      padding: 0.65rem 0.95rem;
+    button, select {
+      padding: 0.65rem 0.9rem;
       border-radius: 8px;
       border: 1px solid #0f172a;
       background: #0f172a;
@@ -42,7 +42,7 @@
       font-size: 0.9rem;
       cursor: pointer;
     }
-    button.secondary {
+    button.secondary, select {
       background: #ffffff;
       color: #0f172a;
       border-color: #94a3b8;
@@ -51,13 +51,14 @@
       width: 100%;
       border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0.5rem;
+      background: #000000;
     }
     label {
       display: block;
       font-size: 0.85rem;
       font-weight: 600;
-      margin: 0.5rem 0 0.35rem;
+      margin: 0.6rem 0 0.35rem;
       color: #334155;
     }
     textarea {
@@ -76,13 +77,20 @@
       align-items: center;
       text-align: center;
     }
+    /* Preserve exact WebP aspect ratio and sharpness without cropping */
     #portraitImg {
-      width: 170px;
-      height: 210px;
-      object-fit: cover;
+      max-width: 100%;
+      width: auto;
+      height: auto;
+      max-height: 420px;
+      object-fit: contain;
       border-radius: 10px;
       border: 1px solid #94a3b8;
-      background: #e2e8f0;
+      background: #f8fafc;
+    }
+    .img-meta {
+      font-size: 0.8rem;
+      color: #475569;
     }
     .info-list {
       width: 100%;
@@ -113,7 +121,7 @@
     .hint {
       font-size: 0.8rem;
       color: #64748b;
-      margin-top: 0.4rem;
+      margin-top: 0.35rem;
     }
   </style>
 </head>
@@ -121,12 +129,19 @@
   <h1>Fayda QR Scanner &amp; Info Viewer</h1>
 
   <div class="card">
+    <label for="cameraSelect">Select Camera (if multiple lenses exist):</label>
+    <select id="cameraSelect" style="width: 100%; margin-bottom: 0.65rem;">
+      <option value="">Auto (Rear Camera)</option>
+    </select>
+
     <div class="btn-row">
       <button id="startCamBtn" type="button">Start Phone Camera</button>
+      <button id="refocusBtn" type="button" class="secondary">Trigger Focus</button>
       <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
     </div>
 
     <div id="reader"></div>
+    <div id="scanStatus" class="hint">Tap the video preview or "Trigger Focus" if the QR looks blurry. Hold ~15–25 cm away.</div>
 
     <label for="galleryInput">Or choose a QR screenshot/photo from your phone:</label>
     <input id="galleryInput" type="file" accept="image/*" />
@@ -140,14 +155,14 @@
     </div>
 
     <div id="errorBox" class="error"></div>
-    <div class="hint">Tip: Live rear camera requires HTTPS (or localhost).</div>
   </div>
 
   <div class="card" id="outputCard" style="display: none;">
     <div class="result-grid">
       <img id="portraitImg" alt="QR Embedded Portrait" />
+      <div id="imgDimensions" class="img-meta"></div>
       <a id="downloadImgLink" download="fayda-portrait.webp" style="font-size: 0.85rem; font-weight: 600;">
-        Download Portrait (.webp)
+        Download Original Portrait (.webp)
       </a>
       <div class="info-list">
         <div class="info-item"><span class="key">Full Name:</span> <span id="valName"></span></div>
@@ -162,10 +177,13 @@
 
   <script>
     const errorBox = document.getElementById("errorBox");
+    const scanStatus = document.getElementById("scanStatus");
     const outputCard = document.getElementById("outputCard");
     const payloadInput = document.getElementById("payloadInput");
     const portraitImg = document.getElementById("portraitImg");
+    const imgDimensions = document.getElementById("imgDimensions");
     const downloadImgLink = document.getElementById("downloadImgLink");
+    const cameraSelect = document.getElementById("cameraSelect");
 
     function decodeB64UrlJson(str) {
       const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
@@ -218,6 +236,10 @@
       };
     }
 
+    portraitImg.addEventListener("load", () => {
+      imgDimensions.textContent = `Original decoded size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px (WebP)`;
+    });
+
     function showResult(rawText) {
       errorBox.textContent = "";
       try {
@@ -247,19 +269,91 @@
       outputCard.style.display = "none";
     });
 
-    const scanner = new Html5Qrcode("reader");
+    const scanner = new Html5Qrcode("reader", {
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      useBarCodeDetectorIfSupported: true,
+      verbose: false,
+    });
     let isRunning = false;
+
+    async function populateCameras() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        if (devices && devices.length > 0) {
+          cameraSelect.innerHTML = '<option value="">Auto (Rear Camera)</option>';
+          devices.forEach((dev, idx) => {
+            const opt = document.createElement("option");
+            opt.value = dev.id;
+            opt.textContent = dev.label || `Camera ${idx + 1}`;
+            cameraSelect.appendChild(opt);
+          });
+        }
+      } catch {
+        // Ignore camera enumeration errors until permission is granted
+      }
+    }
+
+    async function triggerAutofocus() {
+      const videoEl = document.querySelector("#reader video");
+      if (!videoEl || !videoEl.srcObject) return;
+      const track = videoEl.srcObject.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) return;
+
+      const caps = track.getCapabilities();
+      const advanced = [];
+      if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+        advanced.push({ focusMode: "continuous" });
+      } else if (Array.isArray(caps.focusMode) && caps.focusMode.includes("single-shot")) {
+        advanced.push({ focusMode: "single-shot" });
+      }
+
+      if (advanced.length > 0) {
+        try {
+          await track.applyConstraints({ advanced });
+          scanStatus.textContent = "Focus adjusted — hold QR steady inside the box.";
+        } catch {
+          // Some browsers restrict focus constraints
+        }
+      }
+    }
+
+    document.getElementById("refocusBtn").addEventListener("click", triggerAutofocus);
+    document.getElementById("reader").addEventListener("click", triggerAutofocus);
 
     document.getElementById("startCamBtn").addEventListener("click", async () => {
       if (isRunning) return;
       errorBox.textContent = "";
+      scanStatus.textContent = "Starting high-resolution camera...";
       try {
+        await populateCameras();
+        const selectedCam = cameraSelect.value;
+        const cameraConfig = selectedCam
+          ? { deviceId: { exact: selectedCam } }
+          : {
+              facingMode: { ideal: "environment" },
+              width: { min: 1280, ideal: 1920 },
+              height: { min: 720, ideal: 1080 },
+            };
+
         await scanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 230, height: 230 } },
+          cameraConfig,
+          {
+            fps: 15,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const size = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.75);
+              return { width: Math.max(220, size), height: Math.max(220, size) };
+            },
+            videoConstraints: {
+              facingMode: selectedCam ? undefined : "environment",
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              focusMode: "continuous",
+            },
+          },
           async (decodedText) => {
             payloadInput.value = decodedText;
             showResult(decodedText);
+            scanStatus.textContent = "QR code read successfully.";
             if (isRunning) {
               await scanner.stop();
               isRunning = false;
@@ -268,8 +362,10 @@
           () => {}
         );
         isRunning = true;
+        await triggerAutofocus();
+        scanStatus.textContent = "Scanning... move QR closer/farther until sharp.";
       } catch (e) {
-        errorBox.textContent = "Camera failed to start (use HTTPS or select a QR photo below): " + e;
+        errorBox.textContent = "Camera failed to start: " + e;
       }
     });
 
@@ -277,6 +373,7 @@
       if (!isRunning) return;
       await scanner.stop();
       isRunning = false;
+      scanStatus.textContent = "Camera stopped.";
     });
 
     document.getElementById("galleryInput").addEventListener("change", async (e) => {
