@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fayda Lens QR Scanner</title>
+  <title>Fayda QR Scanner &amp; Decoder</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -55,7 +55,7 @@
       position: relative;
       width: 100%;
       aspect-ratio: 4 / 3;
-      max-height: 440px;
+      max-height: 420px;
       border-radius: 12px;
       overflow: hidden;
       background: #020617;
@@ -65,13 +65,14 @@
     video, #galleryPreview {
       width: 100%;
       height: 100%;
-      object-fit: cover;
       display: block;
+    }
+    video {
+      object-fit: cover;
     }
     #galleryPreview {
       display: none;
       object-fit: contain;
-      background: #020617;
     }
     .qr-square {
       position: absolute;
@@ -79,18 +80,17 @@
       top: 50%;
       width: 64%;
       aspect-ratio: 1 / 1;
-      max-width: 270px;
-      max-height: 270px;
+      max-width: 260px;
+      max-height: 260px;
       transform: translate(-50%, -50%);
       border: 2.5px solid rgba(255, 255, 255, 0.88);
       border-radius: 14px;
       box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.42);
       pointer-events: none;
-      transition: border-color 0.2s ease;
     }
     .qr-square.locked {
       border-color: #22c55e;
-      box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.28), 0 0 18px rgba(34, 197, 94, 0.55);
+      box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.25), 0 0 18px rgba(34, 197, 94, 0.55);
     }
     .status {
       font-size: 0.88rem;
@@ -119,7 +119,7 @@
     }
     textarea {
       width: 100%;
-      min-height: 75px;
+      min-height: 85px;
       padding: 0.65rem;
       border-radius: 10px;
       border: 1px solid #475569;
@@ -186,7 +186,7 @@
   </style>
 </head>
 <body>
-  <h1>Fayda Lens QR Scanner</h1>
+  <h1>Fayda QR Scanner &amp; Decoder</h1>
 
   <div class="card">
     <div class="btn-row">
@@ -201,16 +201,17 @@
       <div id="qrSquare" class="qr-square"></div>
     </div>
 
-    <div id="statusText" class="status">Tap "Open Camera" or choose an image from gallery.</div>
+    <div id="statusText" class="status">Paste QR text below and tap Decode, or tap Open Camera / choose an image.</div>
     <div id="errorText" class="error"></div>
 
     <label for="galleryInput">Scan from Gallery / Image File:</label>
     <input id="galleryInput" type="file" accept="image/*" />
 
-    <label for="payloadInput">QR Payload:</label>
-    <textarea id="payloadInput" placeholder="Decoded QR text appears here automatically..."></textarea>
+    <label for="payloadInput">Paste or View QR Payload:</label>
+    <textarea id="payloadInput" placeholder="Paste scanned QR text here (e.g. UklGR... :DLT:Name:V:4:G:M:A:...:D:...:SIGN:...)"></textarea>
     <div class="btn-row" style="margin-top: 0.55rem; margin-bottom: 0;">
       <button id="decodeBtn" type="button">Decode Payload</button>
+      <button id="clearBtn" type="button" class="secondary">Clear</button>
     </div>
   </div>
 
@@ -222,15 +223,7 @@
         Download Portrait (.webp)
       </a>
 
-      <div class="fields">
-        <div class="row"><span class="k">Full Name:</span> <span id="fName"></span></div>
-        <div class="row"><span class="k">Version (V):</span> <span id="fVer"></span></div>
-        <div class="row"><span class="k">Gender (G):</span> <span id="fGen"></span></div>
-        <div class="row"><span class="k">Alias / FIN (A):</span> <span id="fAlias"></span></div>
-        <div class="row"><span class="k">Date of Birth (D):</span> <span id="fDob"></span></div>
-        <div class="row"><span class="k">Signature Header:</span> <span id="fSigHdr"></span></div>
-        <div class="row"><span class="k">Signature Token:</span> <span id="fSigRaw"></span></div>
-      </div>
+      <div class="fields" id="fieldsContainer"></div>
 
       <label for="rawDump" style="width:100%; text-align:left; margin-bottom:0;">Full QR String:</label>
       <pre id="rawDump" class="raw"></pre>
@@ -239,9 +232,7 @@
 
   <canvas id="workCanvas" style="display:none;"></canvas>
 
-  <script type="module">
-    import { readBarcodes } from "https://cdn.jsdelivr.net/npm/zxing-wasm@2/reader/index.js";
-
+  <script>
     const SAMPLE_FAYDA_PAYLOAD = "UklGRiwCAABXRUJQVlA4ICACAABwEQCdASpOAGQAP1GUv1WwqqajMzJLahAqCWcA0q84hPqFaU2UDedAOtGbJPPGUeTYFq70N5VHg9inYHaOHvXWkTLyvAnCPEu2wBC7WLgXXhcFEGE_5pgRtKL1U-bgef_xbrX6qwphu6MbMNGRkKZLtC64JNTjMPghNOkp0rBaJxqYdaBSWLlZXwwEF5qFEnuhEKIAAP7wjj_3l9MATX__GS8R2Ay0LV6HPZHOs2NOHrozgI1sVJDS3tDipU-PlqTiAXqIir_t1ueRc1DLIEjdzS9Zzk4CqEMlSsS_RL1Q1Q52iUDTeKDR1iASEk3aWadgC9diSdE2YMQ3v5UJrmjCxUlHg7DHk6vxzenq_zg6GubHuPma_UCLkgmkxoXB043-iGXSRbZ7SZIuAHA_gC9_ygDBUkMF-ladDY2Vkmm9unMovZMPLwxLs2JKkuOm7j0lQhLu8UNMxoeTFlu_vlG6jG04IDac91msx5n6nhhtrTt8_B6zE2QnT2Yen4HbeeHJFPF8COVkQBjz9nvp3gNTrlvE54_SowrefqqXxrNEtF2atYxorCkabmpYpnIuY08XL1XGLMCjyqwSIJS9-Qa_cMwh_QRNDbwfekUEVPxS4LuWiXqziBYn4Xg_o9XMHmYWohFuPZf0THcWmn8SdqM-Ip9RDEVucyKM4doQPYQTuP5w5_DGY0hNQGq4OfqnS-nWz4DAx0sWSaA1yZ2IAAAA:DLT:Fikre Tesfay Weldeselassie:V:4:G:M:A:4361  4657  2902  6801:D:1989/04/06:SIGN:eyJhbGciOiJSUzI1NiJ9..QmMbsRNxc4_jUCpLq4Myf6JeDQrxIFTypNZb8a_pYdb2ciqTof-XTmdJStL_AwTRBjbUPbihiLhylSf_jEwiTraZiqR4r2UvfbEc99YIHclPRwa52iyt4qqjtmNn4B4xrVmYUFduOW4zkS39_6xXjIqnb4uXj4DR-AWuV8IQVOnS-S-yMthwTtiyLR3KSvMac0mNIejD5o9AX6jQkOke0b5RHxN1x9nec9StVXbtekxoeBtl4B3yzrXJaseTy2yW70kyGFRseufIt8YkwV7v1mYGozCkmE-w3let4iqRDMYJyEPfuezQDSy9rSzuHnTKhRLi03ROGCFWErG88Ykc3Q";
 
     const video = document.getElementById("video");
@@ -256,6 +247,7 @@
     const portraitImg = document.getElementById("portraitImg");
     const imgMeta = document.getElementById("imgMeta");
     const downloadLink = document.getElementById("downloadLink");
+    const fieldsContainer = document.getElementById("fieldsContainer");
     const rawDump = document.getElementById("rawDump");
 
     let stream = null;
@@ -265,6 +257,7 @@
     let busy = false;
     let cropZoom = 1.0;
     let detector = null;
+    let zxingReadBarcodes = null;
 
     if ("BarcodeDetector" in window) {
       try {
@@ -274,37 +267,67 @@
       }
     }
 
+    // Load zxing-wasm asynchronously without blocking anything else
+    import("https://cdn.jsdelivr.net/npm/zxing-wasm@2/reader/index.js")
+      .then((mod) => {
+        if (mod && typeof mod.readBarcodes === "function") {
+          zxingReadBarcodes = mod.readBarcodes;
+        }
+      })
+      .catch(() => {
+        // Optional helper; text decoding & BarcodeDetector still work
+      });
+
     function b64UrlToJson(part) {
-      const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
-      const pad = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+      const clean = part.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+      const pad = clean + "=".repeat((4 - (clean.length % 4)) % 4);
       return JSON.parse(atob(pad));
     }
 
     function decodeFullPayload(raw) {
-      const text = raw.trim();
-      if (!text) throw new Error("Empty QR payload.");
-
-      const dltIdx = text.indexOf(":DLT:");
-      if (dltIdx === -1) {
-        throw new Error("QR read succeeded, but ':DLT:' separator was not found in the payload.");
+      const text = (raw || "").trim();
+      if (!text) {
+        throw new Error("Please paste a QR payload or tap Test Sample first.");
       }
 
-      const photoB64 = text.slice(0, dltIdx).trim().replace(/-/g, "+").replace(/_/g, "/");
-      const photoUrl = `data:image/webp;base64,${photoB64}`;
+      const dltMatch = /:DLT:/i.exec(text);
+      let photoUrl = "";
+      let metaAndSig = text;
 
-      const afterDlt = text.slice(dltIdx + 5);
-      const signIdx = afterDlt.indexOf(":SIGN:");
-      const metaPart = signIdx === -1 ? afterDlt : afterDlt.slice(0, signIdx);
-      const sigPart = signIdx === -1 ? "" : afterDlt.slice(signIdx + 6).trim();
+      if (dltMatch) {
+        const dltIdx = dltMatch.index;
+        const photoRaw = text.slice(0, dltIdx).replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+        if (photoRaw.length > 20) {
+          photoUrl = `data:image/webp;base64,${photoRaw}`;
+        }
+        metaAndSig = text.slice(dltIdx + dltMatch[0].length);
+      }
+
+      const signMatch = /:SIGN:/i.exec(metaAndSig);
+      const metaPart = signMatch ? metaAndSig.slice(0, signMatch.index) : metaAndSig;
+      const sigPart = signMatch ? metaAndSig.slice(signMatch.index + signMatch[0].length).trim() : "";
 
       const segments = metaPart.split(":");
-      const fullName = segments[0] || "";
-      const fields = {};
-      for (let i = 1; i < segments.length - 1; i += 2) {
-        if (segments[i]) fields[segments[i]] = segments[i + 1];
+      const fullName = (segments[0] || "").trim() || "N/A";
+      const extraFields = [];
+      let version = "N/A";
+      let gender = "N/A";
+      let alias = "N/A";
+      let dob = "N/A";
+
+      for (let i = 1; i < segments.length; i += 2) {
+        const key = (segments[i] || "").trim();
+        const val = i + 1 < segments.length ? segments[i + 1] : "";
+        if (!key) continue;
+        const upperKey = key.toUpperCase();
+        if (upperKey === "V") version = val || "N/A";
+        else if (upperKey === "G") gender = val || "N/A";
+        else if (upperKey === "A") alias = val || "N/A";
+        else if (upperKey === "D") dob = val || "N/A";
+        else extraFields.push([key, val]);
       }
 
-      let sigHeaderText = "None";
+      let sigHeaderText = sigPart ? "Present" : "None";
       if (sigPart) {
         const [hdr] = sigPart.split(".");
         if (hdr) {
@@ -316,43 +339,75 @@
         }
       }
 
+      const rows = [
+        ["Full Name", fullName],
+        ["Version (V)", version],
+        ["Gender (G)", gender],
+        ["Alias / FIN (A)", alias],
+        ["Date of Birth (D)", dob],
+        ["Signature Header", sigHeaderText],
+        ["Signature Token", sigPart || "None"],
+        ...extraFields,
+      ];
+
       return {
         photoUrl,
-        fullName,
-        version: fields.V || "N/A",
-        gender: fields.G || "N/A",
-        alias: fields.A || "N/A",
-        dob: fields.D || "N/A",
-        sigHeaderText,
-        sigRaw: sigPart || "None",
+        rows,
         fullText: text,
       };
     }
 
     portraitImg.addEventListener("load", () => {
       imgMeta.textContent = `Embedded WebP size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px`;
+      imgMeta.style.display = "block";
+      downloadLink.style.display = "inline";
+    });
+
+    portraitImg.addEventListener("error", () => {
+      imgMeta.textContent = "Could not render embedded WebP portrait (text fields decoded below).";
+      imgMeta.style.display = "block";
+      downloadLink.style.display = "none";
     });
 
     function renderDecoded(raw) {
       errorText.textContent = "";
       try {
         const d = decodeFullPayload(raw);
-        portraitImg.src = d.photoUrl;
-        downloadLink.href = d.photoUrl;
-        document.getElementById("fName").textContent = d.fullName;
-        document.getElementById("fVer").textContent = d.version;
-        document.getElementById("fGen").textContent = d.gender;
-        document.getElementById("fAlias").textContent = d.alias;
-        document.getElementById("fDob").textContent = d.dob;
-        document.getElementById("fSigHdr").textContent = d.sigHeaderText;
-        document.getElementById("fSigRaw").textContent = d.sigRaw;
+
+        if (d.photoUrl) {
+          portraitImg.style.display = "block";
+          portraitImg.src = d.photoUrl;
+          downloadLink.href = d.photoUrl;
+          imgMeta.textContent = "Loading embedded WebP portrait...";
+          imgMeta.style.display = "block";
+        } else {
+          portraitImg.style.display = "none";
+          portraitImg.removeAttribute("src");
+          imgMeta.textContent = "No embedded WebP image found before :DLT:.";
+          imgMeta.style.display = "block";
+          downloadLink.style.display = "none";
+        }
+
+        fieldsContainer.innerHTML = d.rows
+          .map(([k, v]) => `<div class="row"><span class="k">${escapeHtml(k)}:</span> <span>${escapeHtml(String(v))}</span></div>`)
+          .join("");
+
         rawDump.textContent = d.fullText;
         outputCard.style.display = "block";
         outputCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        statusText.textContent = "Decoded successfully.";
       } catch (e) {
         outputCard.style.display = "none";
-        errorText.textContent = e.message || "Could not decode payload.";
+        errorText.textContent = e && e.message ? e.message : String(e);
       }
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     async function applyTrackFocusAndZoom(zoomValue) {
@@ -378,7 +433,7 @@
           await activeTrack.applyConstraints({ advanced });
         }
       } catch {
-        // Ignore if hardware does not expose zoom/focus constraints
+        // Ignore unsupported camera controls
       }
     }
 
@@ -404,12 +459,12 @@
       qrSquare.classList.add("locked");
       stopCamera();
       payloadInput.value = text;
-      statusText.textContent = "QR code focused & decoded!";
       renderDecoded(text);
     }
 
     async function readFromImageData(imageData) {
-      const results = await readBarcodes(imageData, {
+      if (!zxingReadBarcodes) return null;
+      const results = await zxingReadBarcodes(imageData, {
         formats: ["QRCode"],
         tryHarder: true,
         tryRotate: true,
@@ -433,7 +488,7 @@
             return codes[0].rawValue;
           }
         } catch {
-          // Fall back to ZXing WASM
+          // Fallback to ZXing
         }
       }
 
@@ -468,7 +523,7 @@
             return;
           }
         } catch {
-          // Continue searching
+          // Keep scanning
         } finally {
           busy = false;
         }
@@ -494,7 +549,7 @@
     async function acquireStream() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error(
-          "Camera API unavailable. Ensure you are on HTTPS (like GitHub Pages) or localhost, and check browser permissions."
+          "Camera API not available on this URL/browser. Use HTTPS (e.g. GitHub Pages) or localhost, or scan via gallery/paste text."
         );
       }
 
@@ -536,7 +591,7 @@
         const name = err && err.name ? `${err.name}: ` : "";
         const msg = err && err.message ? err.message : String(err);
         errorText.textContent = `${name}${msg}`;
-        statusText.textContent = "Camera blocked or unavailable — use gallery scan or Test Sample below.";
+        statusText.textContent = "Camera unavailable — use gallery scan, Test Sample, or paste QR text below.";
       }
     }
 
@@ -551,12 +606,18 @@
       stopCamera();
       qrSquare.classList.add("locked");
       payloadInput.value = SAMPLE_FAYDA_PAYLOAD;
-      statusText.textContent = "Loaded and decoded sample Fayda payload.";
       renderDecoded(SAMPLE_FAYDA_PAYLOAD);
     });
 
     document.getElementById("decodeBtn").addEventListener("click", () => {
       renderDecoded(payloadInput.value);
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      payloadInput.value = "";
+      errorText.textContent = "";
+      outputCard.style.display = "none";
+      statusText.textContent = "Cleared.";
     });
 
     document.getElementById("galleryInput").addEventListener("change", (e) => {
@@ -584,6 +645,12 @@
             }
           }
 
+          if (!zxingReadBarcodes) {
+            URL.revokeObjectURL(url);
+            errorText.textContent = "Image QR reader is still loading or offline. Paste the scanned QR text below and tap Decode Payload.";
+            return;
+          }
+
           const maxSide = 1800;
           const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
           const w = Math.max(1, Math.floor(img.width * scale));
@@ -598,12 +665,12 @@
           if (found) {
             await onQrRead(found);
           } else {
-            errorText.textContent = "No QR code detected in the image. Try cropping closer to the QR square.";
+            errorText.textContent = "No QR code detected in the image. Crop closer to the QR square or paste the scanned text below.";
             statusText.textContent = "Image scan finished with no QR match.";
           }
         } catch (err) {
           URL.revokeObjectURL(url);
-          errorText.textContent = "Failed to scan image: " + (err.message || err);
+          errorText.textContent = "Failed to scan image: " + (err && err.message ? err.message : String(err));
         }
       };
       img.onerror = () => {
