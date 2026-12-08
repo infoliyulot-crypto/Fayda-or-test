@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fayda QR Scanner &amp; Decoder</title>
+  <title>Fayda QR Scanner &amp; Portrait Decoder</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -50,6 +50,10 @@
       background: #065f46;
       color: #ecfdf5;
       border-color: #10b981;
+    }
+    button.active {
+      background: #0ea5e9;
+      border-color: #bae6fd;
     }
     .stage {
       position: relative;
@@ -139,15 +143,22 @@
       max-width: 100%;
       width: auto;
       height: auto;
-      max-height: 420px;
+      max-height: 440px;
       object-fit: contain;
       border-radius: 12px;
       border: 1px solid #475569;
       background: #0f172a;
     }
+    .quality-note {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      max-width: 520px;
+      line-height: 1.4;
+    }
     .meta {
       font-size: 0.82rem;
-      color: #94a3b8;
+      color: #cbd5e1;
+      font-weight: 600;
     }
     .fields {
       width: 100%;
@@ -186,7 +197,7 @@
   </style>
 </head>
 <body>
-  <h1>Fayda QR Scanner &amp; Decoder</h1>
+  <h1>Fayda QR Scanner &amp; Portrait Decoder</h1>
 
   <div class="card">
     <div class="btn-row">
@@ -217,8 +228,17 @@
 
   <div class="card" id="outputCard" style="display: none;">
     <div class="result-box">
+      <div class="btn-row" style="margin-bottom: 0;">
+        <button id="viewOriginalBtn" type="button" class="active">Original QR WebP</button>
+        <button id="viewEnhancedBtn" type="button" class="secondary">Sharpened 2x View</button>
+      </div>
+
       <img id="portraitImg" alt="Decoded Portrait" />
       <div id="imgMeta" class="meta"></div>
+      <div class="quality-note">
+        QR codes store compact WebP portraits to fit inside the barcode matrix, so fine detail is naturally limited. Use <strong>Sharpened 2x View</strong> for a crisper preview or download the original WebP below.
+      </div>
+
       <a id="downloadLink" download="fayda-portrait.webp" style="color: #38bdf8; font-size: 0.85rem; font-weight: 600;">
         Download Portrait (.webp)
       </a>
@@ -231,6 +251,7 @@
   </div>
 
   <canvas id="workCanvas" style="display:none;"></canvas>
+  <canvas id="enhanceCanvas" style="display:none;"></canvas>
 
   <script>
     const SAMPLE_FAYDA_PAYLOAD = "UklGRiwCAABXRUJQVlA4ICACAABwEQCdASpOAGQAP1GUv1WwqqajMzJLahAqCWcA0q84hPqFaU2UDedAOtGbJPPGUeTYFq70N5VHg9inYHaOHvXWkTLyvAnCPEu2wBC7WLgXXhcFEGE_5pgRtKL1U-bgef_xbrX6qwphu6MbMNGRkKZLtC64JNTjMPghNOkp0rBaJxqYdaBSWLlZXwwEF5qFEnuhEKIAAP7wjj_3l9MATX__GS8R2Ay0LV6HPZHOs2NOHrozgI1sVJDS3tDipU-PlqTiAXqIir_t1ueRc1DLIEjdzS9Zzk4CqEMlSsS_RL1Q1Q52iUDTeKDR1iASEk3aWadgC9diSdE2YMQ3v5UJrmjCxUlHg7DHk6vxzenq_zg6GubHuPma_UCLkgmkxoXB043-iGXSRbZ7SZIuAHA_gC9_ygDBUkMF-ladDY2Vkmm9unMovZMPLwxLs2JKkuOm7j0lQhLu8UNMxoeTFlu_vlG6jG04IDac91msx5n6nhhtrTt8_B6zE2QnT2Yen4HbeeHJFPF8COVkQBjz9nvp3gNTrlvE54_SowrefqqXxrNEtF2atYxorCkabmpYpnIuY08XL1XGLMCjyqwSIJS9-Qa_cMwh_QRNDbwfekUEVPxS4LuWiXqziBYn4Xg_o9XMHmYWohFuPZf0THcWmn8SdqM-Ip9RDEVucyKM4doQPYQTuP5w5_DGY0hNQGq4OfqnS-nWz4DAx0sWSaA1yZ2IAAAA:DLT:Fikre Tesfay Weldeselassie:V:4:G:M:A:4361  4657  2902  6801:D:1989/04/06:SIGN:eyJhbGciOiJSUzI1NiJ9..QmMbsRNxc4_jUCpLq4Myf6JeDQrxIFTypNZb8a_pYdb2ciqTof-XTmdJStL_AwTRBjbUPbihiLhylSf_jEwiTraZiqR4r2UvfbEc99YIHclPRwa52iyt4qqjtmNn4B4xrVmYUFduOW4zkS39_6xXjIqnb4uXj4DR-AWuV8IQVOnS-S-yMthwTtiyLR3KSvMac0mNIejD5o9AX6jQkOke0b5RHxN1x9nec9StVXbtekxoeBtl4B3yzrXJaseTy2yW70kyGFRseufIt8YkwV7v1mYGozCkmE-w3let4iqRDMYJyEPfuezQDSy9rSzuHnTKhRLi03ROGCFWErG88Ykc3Q";
@@ -240,6 +261,9 @@
     const qrSquare = document.getElementById("qrSquare");
     const workCanvas = document.getElementById("workCanvas");
     const ctx = workCanvas.getContext("2d", { willReadFrequently: true });
+    const enhanceCanvas = document.getElementById("enhanceCanvas");
+    const eCtx = enhanceCanvas.getContext("2d", { willReadFrequently: true });
+
     const statusText = document.getElementById("statusText");
     const errorText = document.getElementById("errorText");
     const outputCard = document.getElementById("outputCard");
@@ -249,6 +273,8 @@
     const downloadLink = document.getElementById("downloadLink");
     const fieldsContainer = document.getElementById("fieldsContainer");
     const rawDump = document.getElementById("rawDump");
+    const viewOriginalBtn = document.getElementById("viewOriginalBtn");
+    const viewEnhancedBtn = document.getElementById("viewEnhancedBtn");
 
     let stream = null;
     let activeTrack = null;
@@ -256,8 +282,14 @@
     let autoCycleTimer = null;
     let busy = false;
     let cropZoom = 1.0;
+    let zoomDirection = 1;
     let detector = null;
     let zxingReadBarcodes = null;
+
+    let currentOriginalUrl = "";
+    let currentEnhancedUrl = "";
+    let originalDims = { w: 0, h: 0 };
+    let viewMode = "original";
 
     if ("BarcodeDetector" in window) {
       try {
@@ -267,16 +299,13 @@
       }
     }
 
-    // Load zxing-wasm asynchronously without blocking anything else
     import("https://cdn.jsdelivr.net/npm/zxing-wasm@2/reader/index.js")
       .then((mod) => {
         if (mod && typeof mod.readBarcodes === "function") {
           zxingReadBarcodes = mod.readBarcodes;
         }
       })
-      .catch(() => {
-        // Optional helper; text decoding & BarcodeDetector still work
-      });
+      .catch(() => {});
 
     function b64UrlToJson(part) {
       const clean = part.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
@@ -350,22 +379,91 @@
         ...extraFields,
       ];
 
-      return {
-        photoUrl,
-        rows,
-        fullText: text,
-      };
+      return { photoUrl, rows, fullText: text };
     }
 
-    portraitImg.addEventListener("load", () => {
-      imgMeta.textContent = `Embedded WebP size: ${portraitImg.naturalWidth} × ${portraitImg.naturalHeight} px`;
-      imgMeta.style.display = "block";
-      downloadLink.style.display = "inline";
+    function buildSharpenedDataUrl(sourceImg) {
+      const scale = 2;
+      const w = Math.max(1, sourceImg.naturalWidth * scale);
+      const h = Math.max(1, sourceImg.naturalHeight * scale);
+      enhanceCanvas.width = w;
+      enhanceCanvas.height = h;
+
+      eCtx.imageSmoothingEnabled = true;
+      eCtx.imageSmoothingQuality = "high";
+      eCtx.filter = "contrast(1.08) saturate(1.06)";
+      eCtx.drawImage(sourceImg, 0, 0, w, h);
+
+      const imgData = eCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const copy = new Uint8ClampedArray(data);
+      const amount = 0.45;
+
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            const center = copy[idx + c];
+            const avgNeighbor =
+              (copy[((y - 1) * w + x) * 4 + c] +
+                copy[((y + 1) * w + x) * 4 + c] +
+                copy[(y * w + (x - 1)) * 4 + c] +
+                copy[(y * w + (x + 1)) * 4 + c]) /
+              4;
+            const sharpened = center + amount * (center - avgNeighbor);
+            data[idx + c] = Math.max(0, Math.min(255, sharpened));
+          }
+        }
+      }
+
+      eCtx.putImageData(imgData, 0, 0);
+      return { url: enhanceCanvas.toDataURL("image/png"), w, h };
+    }
+
+    function applyViewMode() {
+      if (!currentOriginalUrl) return;
+      if (viewMode === "enhanced" && currentEnhancedUrl) {
+        viewOriginalBtn.className = "secondary";
+        viewEnhancedBtn.className = "active";
+        portraitImg.src = currentEnhancedUrl;
+        downloadLink.download = "fayda-portrait-2x.png";
+        downloadLink.href = currentEnhancedUrl;
+        imgMeta.textContent = `Original: ${originalDims.w} × ${originalDims.h} px (WebP) | Enhanced preview: ${originalDims.w * 2} × ${originalDims.h * 2} px (PNG)`;
+      } else {
+        viewOriginalBtn.className = "active";
+        viewEnhancedBtn.className = "secondary";
+        portraitImg.src = currentOriginalUrl;
+        downloadLink.download = "fayda-portrait.webp";
+        downloadLink.href = currentOriginalUrl;
+        imgMeta.textContent = `Original QR WebP size: ${originalDims.w} × ${originalDims.h} px`;
+      }
+    }
+
+    viewOriginalBtn.addEventListener("click", () => {
+      viewMode = "original";
+      applyViewMode();
     });
 
-    portraitImg.addEventListener("error", () => {
+    viewEnhancedBtn.addEventListener("click", () => {
+      viewMode = "enhanced";
+      applyViewMode();
+    });
+
+    const probeImg = new Image();
+    probeImg.addEventListener("load", () => {
+      originalDims = { w: probeImg.naturalWidth, h: probeImg.naturalHeight };
+      const enhanced = buildSharpenedDataUrl(probeImg);
+      currentEnhancedUrl = enhanced.url;
+      portraitImg.style.display = "block";
+      downloadLink.style.display = "inline";
+      applyViewMode();
+    });
+
+    probeImg.addEventListener("error", () => {
+      currentEnhancedUrl = "";
+      portraitImg.style.display = "none";
+      portraitImg.removeAttribute("src");
       imgMeta.textContent = "Could not render embedded WebP portrait (text fields decoded below).";
-      imgMeta.style.display = "block";
       downloadLink.style.display = "none";
     });
 
@@ -373,18 +471,17 @@
       errorText.textContent = "";
       try {
         const d = decodeFullPayload(raw);
+        viewMode = "original";
+        currentOriginalUrl = d.photoUrl;
+        currentEnhancedUrl = "";
 
         if (d.photoUrl) {
-          portraitImg.style.display = "block";
-          portraitImg.src = d.photoUrl;
-          downloadLink.href = d.photoUrl;
           imgMeta.textContent = "Loading embedded WebP portrait...";
-          imgMeta.style.display = "block";
+          probeImg.src = d.photoUrl;
         } else {
           portraitImg.style.display = "none";
           portraitImg.removeAttribute("src");
           imgMeta.textContent = "No embedded WebP image found before :DLT:.";
-          imgMeta.style.display = "block";
           downloadLink.style.display = "none";
         }
 
@@ -426,15 +523,13 @@
 
         if (caps.zoom && typeof zoomValue === "number") {
           const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoomValue));
-          advanced.push({ zoom: clamped });
+          advanced.push({ zoom: Number(clamped.toFixed(2)) });
         }
 
         if (advanced.length > 0) {
           await activeTrack.applyConstraints({ advanced });
         }
-      } catch {
-        // Ignore unsupported camera controls
-      }
+      } catch {}
     }
 
     function stopCamera() {
@@ -452,6 +547,7 @@
       }
       activeTrack = null;
       cropZoom = 1.0;
+      zoomDirection = 1;
       busy = false;
     }
 
@@ -487,9 +583,7 @@
           if (codes && codes.length > 0 && codes[0].rawValue) {
             return codes[0].rawValue;
           }
-        } catch {
-          // Fallback to ZXing
-        }
+        } catch {}
       }
 
       const cropW = Math.max(100, Math.floor(vw / zoomFactor));
@@ -522,9 +616,7 @@
             await onQrRead(found);
             return;
           }
-        } catch {
-          // Keep scanning
-        } finally {
+        } catch {} finally {
           busy = false;
         }
       }
@@ -533,17 +625,30 @@
 
     function startAutoZoomAndFocus() {
       if (autoCycleTimer) clearInterval(autoCycleTimer);
-      const levels = [1.0, 1.5, 2.2, 2.8, 1.8, 1.2];
-      let idx = 0;
+
+      const caps = activeTrack && activeTrack.getCapabilities ? activeTrack.getCapabilities() : {};
+      const minZoom = caps.zoom && typeof caps.zoom.min === "number" ? caps.zoom.min : 1.0;
+      const maxZoom = caps.zoom && typeof caps.zoom.max === "number" ? Math.min(caps.zoom.max, 3.0) : 2.5;
+      const stepSize = 0.01;
+
+      cropZoom = minZoom;
+      zoomDirection = 1;
 
       autoCycleTimer = setInterval(async () => {
         if (!activeTrack) return;
-        const level = levels[idx % levels.length];
-        idx += 1;
-        cropZoom = level;
-        await applyTrackFocusAndZoom(level);
-        statusText.textContent = `Auto-focusing & zooming inside square (${level.toFixed(1)}x)...`;
-      }, 1700);
+
+        cropZoom = Number((cropZoom + zoomDirection * stepSize).toFixed(2));
+        if (cropZoom >= maxZoom) {
+          cropZoom = maxZoom;
+          zoomDirection = -1;
+        } else if (cropZoom <= minZoom) {
+          cropZoom = minZoom;
+          zoomDirection = 1;
+        }
+
+        await applyTrackFocusAndZoom(cropZoom);
+        statusText.textContent = `Auto-focusing & gradual zooming (${cropZoom.toFixed(2)}x)...`;
+      }, 45);
     }
 
     async function acquireStream() {
@@ -585,7 +690,7 @@
         await video.play();
         await applyTrackFocusAndZoom(1.0);
         startAutoZoomAndFocus();
-        statusText.textContent = "Align QR inside the square — auto-focusing & zooming...";
+        statusText.textContent = "Align QR inside the square — gradual auto-focusing & zooming...";
         scanLoop();
       } catch (err) {
         const name = err && err.name ? `${err.name}: ` : "";
